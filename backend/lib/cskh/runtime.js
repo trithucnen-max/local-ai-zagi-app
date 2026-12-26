@@ -123,7 +123,8 @@ class CskhRuntime {
    */
   constructor(opts) {
     this.engine = opts.engine;
-    this.deplao = opts.deplao;
+    this.zagi = opts.zagi || opts.deplao;
+    this.deplao = this.zagi;
     this.dataDir = opts.dataDir;
     this.now = opts.now || Date.now;
     this.spawn = opts.spawn;
@@ -580,7 +581,7 @@ class CskhRuntime {
   // ── One turn ───────────────────────────────────────────────────────────────
 
   async startTurn({ binding, assistant, role, senderId, messages, resume = null, caseId = null, deep = false, priority = 'background' }) {
-    await refreshLanguage(this.deplao);
+    await refreshLanguage(this.zagi);
     const first = messages[0];
     const question = messages.map(x => String(x.text || '')).filter(Boolean).join('\n').trim();
     const probeKey = `${binding.id}:${senderId}`;
@@ -941,7 +942,7 @@ class CskhRuntime {
       if (!live.inputDir) { live.late.push(m); return; }
       live.added += 1;
       const dir = path.join(live.inputDir, `them-${live.added}`);
-      const got = await collectInputs({ deplao: this.deplao, accountId: binding.accountId, threadId: binding.threadId, messages: [m], inputDir: dir, log: (...a) => this.engine.log(...a) });
+      const got = await collectInputs({ zagi: this.zagi, accountId: binding.accountId, threadId: binding.threadId, messages: [m], inputDir: dir, log: (...a) => this.engine.log(...a) });
       inputs = attachedAs(assistant, got, dir, live.inputDir);
     }
     const shown = assistant.maskPersonalData || binding.groupType === 'customer' ? maskSensitive(text) : text;
@@ -1077,7 +1078,7 @@ class CskhRuntime {
     if (media.length) {
       onEvent({ type: 'step', text: t('Xem ảnh, video và file') });
       if (progress) progress.step(tIn(L, 'đang xem ảnh và video'));
-      inputs = await collectInputs({ deplao: this.deplao, accountId: binding.accountId, threadId: binding.threadId, messages: media, inputDir, log: (...a) => this.engine.log(...a) });
+      inputs = await collectInputs({ zagi: this.zagi, accountId: binding.accountId, threadId: binding.threadId, messages: media, inputDir, log: (...a) => this.engine.log(...a) });
     }
     const sync = syncMirror(this.dataDir, assistant);
     if (sync.missingFolders.length) {

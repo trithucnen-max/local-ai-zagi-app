@@ -18,17 +18,17 @@ let engine = null;
 let starting = null;
 
 function dataDirOf(ctx) {
-  return (ctx && ctx.dataDir) || process.env.DEPLAO_PLUGIN_DATA_DIR || path.join(os.tmpdir(), 'deplao-aitrenmay');
+  return (ctx && ctx.dataDir) || process.env.ZAGI_PLUGIN_DATA_DIR || process.env.DEPLAO_PLUGIN_DATA_DIR || path.join(os.tmpdir(), 'zagi-aitrenmay');
 }
 
 function ensureEngine(ctx) {
   if (engine) return Promise.resolve(engine);
   if (!starting) {
     starting = (async () => {
-      const next = new Engine({ dataDir: dataDirOf(ctx), deplao: ctx && ctx.zagi });
+      const next = new Engine({ dataDir: dataDirOf(ctx), zagi: ctx && ctx.zagi });
       await next.init();
       // Support groups: own assistants, bindings, message events.
-      next.cskh = new CskhRuntime({ engine: next, deplao: ctx && ctx.zagi, dataDir: dataDirOf(ctx) });
+      next.cskh = new CskhRuntime({ engine: next, zagi: ctx && ctx.zagi, dataDir: dataDirOf(ctx) });
       await next.cskh.init();
       engine = next;
       return next;

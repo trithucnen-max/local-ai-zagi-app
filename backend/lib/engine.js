@@ -39,7 +39,8 @@ class Engine {
    */
   constructor(opts) {
     this.dataDir = opts.dataDir;
-    this.deplao = opts.deplao;
+    this.zagi = opts.zagi || opts.deplao;
+    this.deplao = this.zagi;
     this.clock = opts.clock || { now: () => Date.now(), setTimeout, clearTimeout };
     this.customProviders = opts.providers || null;
     this.useTimers = opts.timers !== false;
@@ -65,8 +66,8 @@ class Engine {
     const deps = {
       settings: () => this.settings,
       log: (...a) => this.log(...a),
-      secrets: this.deplao && this.zagi.secrets,
-      storage: this.deplao && this.zagi.storage,
+      secrets: this.zagi && this.zagi.secrets,
+      storage: this.zagi && this.zagi.storage,
       dataDir: this.dataDir,
       now: () => this.now(),
       // A connection changed on its own (sign-in finished in the browser, session expired): refresh its card.
@@ -130,11 +131,11 @@ class Engine {
   }
 
   async storageGet(key) {
-    try { return this.deplao && this.zagi.storage ? await this.zagi.storage.get(key) : null; } catch { return null; }
+    try { return this.zagi && this.zagi.storage ? await this.zagi.storage.get(key) : null; } catch { return null; }
   }
 
   async storageSet(key, value) {
-    if (this.deplao && this.zagi.storage) await this.zagi.storage.set(key, value);
+    if (this.zagi && this.zagi.storage) await this.zagi.storage.set(key, value);
   }
 
   // ── Technical log ──────────────────────────────────────────────────────────
@@ -517,7 +518,7 @@ class Engine {
 
   notify(title, body, level) {
     try {
-      const ui = this.deplao && this.zagi.ui;
+      const ui = this.zagi && this.zagi.ui;
       if (ui && typeof ui.notify === 'function') Promise.resolve(ui.notify({ title: String(title).slice(0, 80), body: String(body || '').slice(0, 300), level })).catch(() => {});
     } catch { /* notifications are best effort */ }
   }

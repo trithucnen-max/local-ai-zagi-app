@@ -57,7 +57,7 @@ async function refreshLanguage(zagi, { force = false, now = Date.now() } = {}) {
   if (!force && now - checkedAt < 30_000) return;
   checkedAt = now;
   try {
-    const info = deplao && zagi.system ? await zagi.system.info() : null;
+    const info = zagi && zagi.system ? await zagi.system.info() : null;
     if (info) setLanguage(info.language);
   } catch { /* older Zagi without a language: keep the current one */ }
 }
