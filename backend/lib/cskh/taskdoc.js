@@ -1,6 +1,6 @@
 'use strict';
 /**
- * The ERP task of a suspected bug, written for the owner, who reads it in Deplao's task editor (Quill). The HTML only
+ * The ERP task of a suspected bug, written for the owner, who reads it in Zagi's task editor (Quill). The HTML only
  * uses what that editor keeps: headings, paragraphs, bold and italic, bullet and numbered lists, quotes and code blocks
  * (it has no inline code). Every text from the chat or the AI is escaped. The same content goes to the notes file as
  * markdown. Labels follow the app's language: the task is the owner's, not the group's.

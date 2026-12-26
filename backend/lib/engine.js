@@ -1,7 +1,7 @@
 'use strict';
 /**
  * Engine: ties the settings, the connections, the queue, the records, the stats, the technical log and the live
- * feed together. Deplao's aiProviders[id].complete and the page's commands both end up here.
+ * feed together. Zagi's aiProviders[id].complete and the page's commands both end up here.
  */
 const { AiError, toAiError, codeLabel } = require('./errors');
 const { EventFeed } = require('./events');
@@ -162,7 +162,7 @@ class Engine {
 
   // ── Turns ──────────────────────────────────────────────────────────────────
 
-  /** aiProviders[providerId].complete: one Deplao request. */
+  /** aiProviders[providerId].complete: one Zagi request. */
   async complete(providerId, request) {
     const req = request && typeof request === 'object' ? request : {};
     return this.runTurn(providerId, this.withAssistant(req), 'deplao');
@@ -191,7 +191,7 @@ class Engine {
         if (!this.settings.shareWithOthers) throw new AiError('AI_NOT_ELIGIBLE', t('Chủ máy chưa cho nhân viên và phần mềm ngoài dùng kết nối này'));
       }
       if (!conn || !conn.enabled) {
-        throw new AiError('AI_UNAVAILABLE', t('Kết nối {{name}} đang tắt trong ứng dụng Deplao Connect AI', { name: providerName(providerId) }));
+        throw new AiError('AI_UNAVAILABLE', t('Kết nối {{name}} đang tắt trong ứng dụng Zagi Connect AI', { name: providerName(providerId) }));
       }
       const result = await this.scheduler.submit({
         providerId,
@@ -253,7 +253,7 @@ class Engine {
   }
 
   /**
-   * A support-group turn: recorded, queued, capped and counted like a Deplao turn, but the work is the CSKH runtime's
+   * A support-group turn: recorded, queued, capped and counted like a Zagi turn, but the work is the CSKH runtime's
    * `work(signal, onEvent)`, which resolves { text, model, usage, sessionId, extra }. meta: providerId, question, model,
    * priority, deadlineMs, origin (feature 'group', groupId, groupName, senderName, assistantName...).
    */
@@ -272,7 +272,7 @@ class Engine {
     let answer = null;
     try {
       const conn = this.settings.connections[providerId];
-      if (!conn || !conn.enabled) throw new AiError('AI_UNAVAILABLE', t('Kết nối {{name}} đang tắt trong ứng dụng Deplao Connect AI', { name: providerName(providerId) }));
+      if (!conn || !conn.enabled) throw new AiError('AI_UNAVAILABLE', t('Kết nối {{name}} đang tắt trong ứng dụng Zagi Connect AI', { name: providerName(providerId) }));
       const result = await this.scheduler.submit({
         providerId,
         priority: turn.priority,
@@ -340,9 +340,9 @@ class Engine {
     }
   }
 
-  // ── Deplao assistants of this app ──────────────────────────────────────────
+  // ── Zagi assistants of this app ──────────────────────────────────────────
 
-  /** This app's assistants in Deplao (GET /ai/assistants shows an app only its own); null when Deplao cannot list them. */
+  /** This app's assistants in Zagi (GET /ai/assistants shows an app only its own); null when Zagi cannot list them. */
   async ownAssistants() {
     try {
       const list = await this.deplao.call('listAiAssistants', {});
@@ -355,12 +355,12 @@ class Engine {
         fallbackName: a.fallback_assistant_name || null,
       }));
     } catch (err) {
-      this.log('warn', 'deplao', t('Không đọc được danh sách trợ lý của Deplao'), { error: String(err && err.message) });
+      this.log('warn', 'deplao', t('Không đọc được danh sách trợ lý của Zagi'), { error: String(err && err.message) });
       return null;
     }
   }
 
-  /** State of the "Bắt đầu" screen: connections, sign-in, and the Deplao assistants already made on each. */
+  /** State of the "Bắt đầu" screen: connections, sign-in, and the Zagi assistants already made on each. */
   async setupState() {
     const assistants = await this.ownAssistants();
     const out = [];
@@ -384,14 +384,14 @@ class Engine {
     return { connections: out, assistantsKnown: assistants !== null, done };
   }
 
-  /** Creates "<Connection> của tôi" in Deplao on this connection (platform plugin, no API key). */
+  /** Creates "<Connection> của tôi" in Zagi on this connection (platform plugin, no API key). */
   async createAssistant(providerId) {
     const name = t('{{name}} của tôi', { name: providerName(providerId) });
     const body = { name, platform: 'plugin', base_url: `plugin://${PLUGIN_ID}/${providerId}`, enabled: true };
     const model = this.settings.connections[providerId] && this.settings.connections[providerId].model;
     if (model) body.model = model;
     const created = await this.deplao.call('createAiAssistant', body);
-    this.log('info', 'deplao', t('Đã tạo trợ lý {{name}} trong Deplao', { name }));
+    this.log('info', 'deplao', t('Đã tạo trợ lý {{name}} trong Zagi', { name }));
     return { id: created && created.id, name: (created && created.name) || name };
   }
 
@@ -412,15 +412,15 @@ class Engine {
     return status;
   }
 
-  /** Status for Deplao (aiProviders[id].status): the connection's own state, plus pauses and the on / off switch. */
+  /** Status for Zagi (aiProviders[id].status): the connection's own state, plus pauses and the on / off switch. */
   async statusForDeplao(providerId) {
     const card = await this.card(providerId);
     return { ready: card.state === 'ready', account: card.account || undefined, plan: card.plan || undefined, message: card.stateText };
   }
 
   /**
-   * Models of a connection, then this app's own assistants on it ("Trợ lý: Hỗ trợ khách hàng"): picking one in a Deplao
-   * assistant makes Deplao's features answer with that assistant's rules (see runTurn).
+   * Models of a connection, then this app's own assistants on it ("Trợ lý: Hỗ trợ khách hàng"): picking one in a Zagi
+   * assistant makes Zagi's features answer with that assistant's rules (see runTurn).
    */
   async models(providerId) {
     const provider = this.providers[providerId];
@@ -495,7 +495,7 @@ class Engine {
     };
   }
 
-  /** Called whenever a connection may have changed state: live feed + one Deplao notification per new problem. */
+  /** Called whenever a connection may have changed state: live feed + one Zagi notification per new problem. */
   providerChanged(providerId) {
     Promise.resolve()
       .then(() => this.card(providerId))
@@ -508,7 +508,7 @@ class Engine {
         this.feed.push('provider', card, this.now());
         if (prev === card.state) return;
         if (prev !== undefined && ['limit', 'signed-out', 'not-eligible'].includes(card.state)) {
-          this.notify(t('{{name}}: {{state}}', { name: card.name, state: card.stateText }), t('Deplao sẽ dùng trợ lý dự phòng nếu trợ lý có đặt.'), 'warning');
+          this.notify(t('{{name}}: {{state}}', { name: card.name, state: card.stateText }), t('Zagi sẽ dùng trợ lý dự phòng nếu trợ lý có đặt.'), 'warning');
         }
         if (prev !== undefined && card.state !== prev) this.log('info', providerId, t('Trạng thái: {{state}}', { state: card.stateText }));
       })

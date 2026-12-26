@@ -1,6 +1,6 @@
 'use strict';
 /**
- * Support groups ("Nhóm hỗ trợ"): Deplao message events → routing by group id (never by content) → gates → batching →
+ * Support groups ("Nhóm hỗ trợ"): Zagi message events → routing by group id (never by content) → gates → batching →
  * one turn on the bound assistant → filtered reply in the group (or the approval queue for groups with customers).
  *
  * Storage keys: "assistants", "groups", "cskh.probes" (gate 7 per group member), "cskh.sessions" (bot answer → AI
@@ -37,7 +37,7 @@ const SESSION_KEEP_MS = 7 * 24 * 3600_000;
 const CONTINUE_MS = 10 * 60_000;
 // How long the bot remembers what it posted, to never read it back as a question (isOwn).
 const OWN_KEEP_MS = 10 * 60_000;
-// How long a message the bot has seen is not handled again (Deplao may report one message twice).
+// How long a message the bot has seen is not handled again (Zagi may report one message twice).
 const SEEN_KEEP_MS = 30 * 60_000;
 const SEEN_MAX = 3000;
 // Conversations one group form may be applied to at once.
@@ -419,7 +419,7 @@ class CskhRuntime {
   /**
    * Whether `m` is a message the bot itself posted in this group: its "🤖" signature, or an id or text it sent in the
    * last minutes (refusals and command answers carry no signature). Matters when the bot answers from the account that
-   * reads the group: Deplao reports those messages as that account's own.
+   * reads the group: Zagi reports those messages as that account's own.
    */
   isOwn(binding, m) {
     const fromBotAccount = m.is_self || (binding.replyAccountId && String(m.sender_id) === binding.replyAccountId);
@@ -448,7 +448,7 @@ class CskhRuntime {
   }
 
   /**
-   * Whether this message of the group came already. Deplao reports some messages twice (a Telegram replay that adds a
+   * Whether this message of the group came already. Zagi reports some messages twice (a Telegram replay that adds a
    * mention or a link preview, the echo of a message sent from the app); the second one must not start another turn.
    */
   seenBefore(binding, m) {
@@ -788,7 +788,7 @@ class CskhRuntime {
   /**
    * Someone's message a turn quotes (the person replied to it to ask the bot about it): { id, text, senderName, msg,
    * media }, or null when nothing is quoted or the quote is one of the bot's answers (a follow-up, whose session already
-   * has it). Read again from Deplao for the whole text, who wrote it and its picture or video; the quote box itself only
+   * has it). Read again from Zagi for the whole text, who wrote it and its picture or video; the quote box itself only
    * keeps a preview.
    */
   async quotedOf(binding, messages) {
@@ -843,7 +843,7 @@ class CskhRuntime {
   }
 
   /**
-   * Members of the bound group ({ id, isBot }), cached for MEMBERS_KEEP_MS; null when Deplao cannot list them. A 1:1 chat
+   * Members of the bound group ({ id, isBot }), cached for MEMBERS_KEEP_MS; null when Zagi cannot list them. A 1:1 chat
    * is read by the person on the other side (its thread id), besides the account itself.
    */
   async groupMembers(binding) {
@@ -854,7 +854,7 @@ class CskhRuntime {
     try {
       const res = await this.deplao.call('listGroupMembers', { accountId: binding.accountId, groupId: binding.threadId, limit: 500 });
       const list = Array.isArray(res) ? res : (res && (Array.isArray(res.data) ? res.data : res.members));
-      // Telegram members come as { id }, Zalo ones as { member_id } (Deplao's saved list).
+      // Telegram members come as { id }, Zalo ones as { member_id } (Zagi's saved list).
       // Names too, for the messages given as context (stored messages keep no sender name).
       if (Array.isArray(list)) {
         members = list.filter(Boolean).map(x => ({
@@ -1374,7 +1374,7 @@ class CskhRuntime {
         accountId: binding.replyAccountId || binding.accountId, threadId: binding.threadId, text: part,
         ...(q ? { quote_msg_id: q } : {}), ...(binding.topicId ? { topic_id: binding.topicId } : {}),
       });
-      // Known before it is sent: Deplao may report the message before sendMessage returns its id.
+      // Known before it is sent: Zagi may report the message before sendMessage returns its id.
       this.markOwn(binding, { text: part });
       try {
         let res;
@@ -1398,8 +1398,8 @@ class CskhRuntime {
   }
 
   /**
-   * The bot answered from the account itself, so Deplao and the platform count the conversation as read and the owner
-   * would never notice. Deplao keeps it unread instead (markConversationUnread, reason ai_reply: its setting Cài đặt →
+   * The bot answered from the account itself, so Zagi and the platform count the conversation as read and the owner
+   * would never notice. Zagi keeps it unread instead (markConversationUnread, reason ai_reply: its setting Cài đặt →
    * Hội thoại → "AI trả lời xong thì để chưa đọc" decides). Needs chat:manage; a failure only reaches the log, once per
    * kind of error.
    */
@@ -1524,7 +1524,7 @@ class CskhRuntime {
 
   /**
    * Notes only the owner may read (technical part, tasks made silently): a Telegram owner account gets them in Saved
-   * Messages; always one notification (Deplao drops a second one from the same app within 5 s).
+   * Messages; always one notification (Zagi drops a second one from the same app within 5 s).
    */
   async privateNote(binding, assistant, text, { title, body } = {}) {
     this.engine.notify(title || t('Ghi chú kỹ thuật'), `${assistant.name}: ${(body || text).slice(0, 200)}`, 'info');
@@ -1660,7 +1660,7 @@ class CskhRuntime {
   // ── Tasks ──────────────────────────────────────────────────────────────────
 
   /**
-   * An ERP task for the owner (notes only, never touches code): the case written for Deplao's task editor, its
+   * An ERP task for the owner (notes only, never touches code): the case written for Zagi's task editor, its
    * pictures, videos and files as attachments, the steps as a real checklist; plus a .md file in the notes folder. The
    * same suspected problem within 14 days only adds a comment to the open task (and a line to its notes file).
    */
@@ -1726,7 +1726,7 @@ class CskhRuntime {
     } catch (err) {
       this.log('warn', t('Không tạo được công việc ERP'), { error: String(err && err.message) });
     } finally {
-      // Deplao copied the attachments into its own task folder.
+      // Zagi copied the attachments into its own task folder.
       try { fs.rmSync(filesDir, { recursive: true, force: true }); } catch { /* removed with the data folder later */ }
     }
     this.tasks.push({ assistantId: assistant.id, title: clean, norm, files: filesRead.slice(0, 50), taskId, file: notesFile, at: now, count: 1 });
@@ -1735,7 +1735,7 @@ class CskhRuntime {
   }
 
   /**
-   * The pictures, videos and files people sent in this case, saved for the ERP task (Deplao copies them into its task
+   * The pictures, videos and files people sent in this case, saved for the ERP task (Zagi copies them into its task
    * folder): the newest 4 images, 2 videos and 2 files, at most 40 MB together.
    */
   async taskFiles(binding, kase, dir) {

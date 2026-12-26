@@ -2,7 +2,7 @@
 /**
  * Google Antigravity through the user's own CLI (`agy`), signed in with their own Google plan (free, AI Pro, AI Ultra).
  *
- *  - run():    one Deplao turn, one `agy` process in an empty folder, with an agent that has no tools and none of the
+ *  - run():    one Zagi turn, one `agy` process in an empty folder, with an agent that has no tools and none of the
  *              user's own rules or MCP servers (antigravity/cli.js);
  *  - lookup(): one support-group turn that reads the assistant's project copy (cskh/agyAgent.js) and has its pictures
  *              looked at (antigravity/viewer.js).
@@ -364,7 +364,7 @@ function createAntigravity(deps) {
       refused.clear();
     },
 
-    /** One Deplao turn; `request.work` = what it is for when that is not a chat answer (WISHES), without a chosen model. */
+    /** One Zagi turn; `request.work` = what it is for when that is not a chat answer (WISHES), without a chosen model. */
     async run({ request, signal, onEvent }) {
       const { systemPrompt, prompt } = toClaude(request.messages, { maxTokens: request.maxTokens });
       if (!prompt) throw new AiError('AI_BAD_REQUEST', t('Không có tin nhắn để gửi'));

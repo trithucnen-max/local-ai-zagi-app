@@ -145,7 +145,7 @@
     actions.push({ label: T('Đã hiểu'), kind: 'primary', primary: true, onClick: () => call('connectionAction', { id: c.id, action: 'welcomed' }) });
     K.dialog({
       title: T('Bạn đang dùng gói ChatGPT'),
-      body: T('Các lượt AI của Deplao đi qua kết nối này dùng gói ChatGPT của bạn. Xem và giới hạn lượt dùng trong cài đặt ChatGPT.'),
+      body: T('Các lượt AI của Zagi đi qua kết nối này dùng gói ChatGPT của bạn. Xem và giới hạn lượt dùng trong cài đặt ChatGPT.'),
       actions,
     });
   }
@@ -158,7 +158,7 @@
     const list = [['overview', T('Tổng quan')], ['assistants', T('Trợ lý')], ['groups', T('Hội thoại gắn')], ['activity', T('Hoạt động')], ['settings', T('Cài đặt')]];
     const tabs = K.tabs(list, state.tab, id => show(id));
     const main = h('main', { class: 'main' });
-    put(app, h('header', { class: 'top' }, h('div', { class: 'top__name' }, T('Deplao Connect AI')), tabs), main);
+    put(app, h('header', { class: 'top' }, h('div', { class: 'top__name' }, T('Zagi Connect AI')), tabs), main);
     return { tabs, main };
   }
 
@@ -317,12 +317,12 @@
 
     return h('section', { class: 'k-card k-card--md setup' },
       h('div', { class: 'setup__head' }, h('h2', { class: 'k-card-title' }, T('Bắt đầu')),
-        h('p', { class: 'k-hint' }, T('Ba bước để Deplao dùng ChatGPT, Claude Code hoặc Google Antigravity bạn đã có thay cho API key.'))),
+        h('p', { class: 'k-hint' }, T('Ba bước để Zagi dùng ChatGPT, Claude Code hoặc Google Antigravity bạn đã có thay cho API key.'))),
       step(1, T('Chọn tài khoản bạn có'), T('Bật kết nối nào cũng được, đổi lại ở Cài đặt.'), chosen.length > 0, h('div', { class: 'step__list' }, choose)),
       step(2, T('Đăng nhập'), T('Mỗi lượt AI trừ vào hạn mức gói của bạn.'), rows.some(c => c.ready),
         signin.length ? signin : h('p', { class: 'k-hint' }, T('Chưa chọn tài khoản nào.'))),
-      step(3, T('Tạo trợ lý trong Deplao'), T('Rồi chọn trợ lý này ở gợi ý trả lời, khung AI hoặc node AI của workflow.'), setup.done,
-        setup.assistantsKnown ? create : h('p', { class: 'k-hint' }, T('Bản Deplao này chưa cho ứng dụng đọc danh sách trợ lý. Tạo trợ lý ở Tích hợp → Trợ lý AI, chọn nguồn "Từ ứng dụng".'))),
+      step(3, T('Tạo trợ lý trong Zagi'), T('Rồi chọn trợ lý này ở gợi ý trả lời, khung AI hoặc node AI của workflow.'), setup.done,
+        setup.assistantsKnown ? create : h('p', { class: 'k-hint' }, T('Bản Zagi này chưa cho ứng dụng đọc danh sách trợ lý. Tạo trợ lý ở Tích hợp → Trợ lý AI, chọn nguồn "Từ ứng dụng".'))),
       setup.done ? h('div', { class: 'setup__foot' }, K.button({ label: T('Xong, ẩn'), kind: 'primary', onClick: hide })) : null);
   }
 
@@ -615,7 +615,7 @@
         line(T('Mã'), t.errorCode),
         line(T('Lý do'), t.errorMessage),
         line(T('Lỗi gốc của hãng'), t.providerError),
-        t.fallbackHint ? h('p', { class: 'note tone-warn' }, T('Deplao chuyển lượt này cho trợ lý dự phòng (nếu trợ lý có đặt).')) : null) : null,
+        t.fallbackHint ? h('p', { class: 'note tone-warn' }, T('Zagi chuyển lượt này cho trợ lý dự phòng (nếu trợ lý có đặt).')) : null) : null,
       t.steps && t.steps.length ? h('section', { class: 'block' }, h('h3', { class: 'block__title' }, T('Các bước')),
         h('ol', { class: 'steps' }, t.steps.map(st => h('li', {}, h('span', { class: 'k-muted' }, `+${duration(st.at - t.times.received)} `), st.text)))) : null,
       contentBlock(T('Đã gửi cho AI'), t.content && t.content.sent),
@@ -783,7 +783,7 @@
         if (limitsById[id]) subs.push(cap(id, 'perHour', T('Trần mỗi giờ'), me), cap(id, 'perDay', T('Trần mỗi ngày'), me));
         if (id === 'chatgpt') {
           subs.push({
-            title: T('Quản lý lượt dùng'), description: T('Xem và giới hạn lượt dùng của Deplao trong cài đặt ChatGPT'),
+            title: T('Quản lý lượt dùng'), description: T('Xem và giới hạn lượt dùng của Zagi trong cài đặt ChatGPT'),
             control: K.button({ label: T('Quản lý lượt dùng'), kind: 'secondary', onClick: () => openUrl('https://chatgpt.com/settings/usage') }),
           });
         }
@@ -902,7 +902,7 @@
 
       const note = h('div', { class: 'settings__note' },
         h('p', { class: 'k-hint' }, T('Trần bạn tự đặt cho từng kết nối. Chạm trần thì việc chạy nền dừng trước, việc người đang chờ vẫn chạy. 0 là không giới hạn.')),
-        h('p', { class: 'k-hint' }, T('Tắt một kết nối thì trợ lý dùng nó báo lỗi và Deplao chuyển sang trợ lý dự phòng (nếu có).')));
+        h('p', { class: 'k-hint' }, T('Tắt một kết nối thì trợ lý dùng nó báo lỗi và Zagi chuyển sang trợ lý dự phòng (nếu có).')));
 
       put(el,
         K.settingsSection(T('Kết nối'), [...PLAN_IDS.map(connBlock), note]),

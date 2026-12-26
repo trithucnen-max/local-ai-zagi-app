@@ -1,6 +1,6 @@
 /*
- * "Deplao Connect AI" page layout and page-specific parts, on the kit tokens (kit.css: --k-*, fed by Deplao's --dp-*).
- * Sizes are rem so the page follows Deplao's font size. Media queries are avoided on purpose: rem in a media query is
+ * "Zagi Connect AI" page layout and page-specific parts, on the kit tokens (kit.css: --k-*, fed by Zagi's --dp-*).
+ * Sizes are rem so the page follows Zagi's font size. Media queries are avoided on purpose: rem in a media query is
  * always 16px, so wrapping layouts (flex-wrap, auto-fit grids) adapt to the real width instead.
  */
 *, *::before, *::after { box-sizing: border-box; }

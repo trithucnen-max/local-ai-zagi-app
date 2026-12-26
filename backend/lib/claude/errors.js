@@ -1,6 +1,6 @@
 'use strict';
 /**
- * `claude -p --output-format json` failures → Deplao's six codes. The CLI reports most problems as a result object with
+ * `claude -p --output-format json` failures → Zagi's six codes. The CLI reports most problems as a result object with
  * `is_error: true` and a sentence in `result` (plus `api_error_status` when the API answered), or as text on stderr with a
  * non-zero exit; the sentences are matched loosely because they change between CLI versions.
  */

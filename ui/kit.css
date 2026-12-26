@@ -1,6 +1,6 @@
 /*
- * Vanilla copy of Deplao's form kit (look and rules from docs/skills/form-kit + ui-motion).
- * Tokens come from the --dp-* variables the SDK sets; light fallbacks keep the page usable outside Deplao.
+ * Vanilla copy of Zagi's form kit (look and rules from docs/skills/form-kit + ui-motion).
+ * Tokens come from the --dp-* variables the SDK sets; light fallbacks keep the page usable outside Zagi.
  * Every size is rem (px only for 1px borders, shadows, blur, 9999px radii). Motion: transform and opacity only.
  */
 :root {

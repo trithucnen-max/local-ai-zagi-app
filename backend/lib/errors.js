@@ -1,13 +1,13 @@
 'use strict';
 /**
- * The six error codes Deplao understands (src/shared/ai/pluginAiProvider.ts in Deplao). Deplao only needs the code to
+ * The six error codes Zagi understands (src/shared/ai/pluginAiProvider.ts in Zagi). Zagi only needs the code to
  * decide on retry and the fallback assistant; the message is what the user reads, so it is plain Vietnamese.
  */
 const { t } = require('./t');
 
 const CODES = ['AI_LIMIT', 'AI_AUTH', 'AI_NOT_ELIGIBLE', 'AI_UNAVAILABLE', 'AI_TIMEOUT', 'AI_BAD_REQUEST'];
 
-/** Codes after which Deplao may answer with the assistant's fallback assistant (all but a bad request). */
+/** Codes after which Zagi may answer with the assistant's fallback assistant (all but a bad request). */
 const FALLBACK_CODES = new Set(['AI_LIMIT', 'AI_AUTH', 'AI_NOT_ELIGIBLE', 'AI_UNAVAILABLE', 'AI_TIMEOUT']);
 
 class AiError extends Error {

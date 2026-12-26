@@ -1,6 +1,6 @@
 'use strict';
 /**
- * Pictures, videos and files of a support-group turn, fetched through Deplao with the account that reads the group
+ * Pictures, videos and files of a support-group turn, fetched through Zagi with the account that reads the group
  * (Telegram: the owner's own account, so no 20 MB bot limit) into the turn's input folder, where the AI may Read them:
  *  - images: up to 10 per turn;
  *  - videos: frames cut by deplao.media.extractFrames (1 every 2 s, at most 12);
@@ -67,7 +67,7 @@ async function collectInputs({ deplao, accountId, threadId, messages, inputDir, 
     }
     fs.writeFileSync(dest, buf);
     if (kind === 'image') { out.images.push(path.basename(dest)); continue; }
-    // Video: frames through Deplao's ffmpeg (the path is inside this app's data folder, which Deplao allows).
+    // Video: frames through Zagi's ffmpeg (the path is inside this app's data folder, which Zagi allows).
     try {
       const res = await deplao.media.extractFrames({ path: dest, everySec: 2, max: LIMITS.frames });
       for (const f of (res && res.frames) || []) {

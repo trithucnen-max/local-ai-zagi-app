@@ -133,7 +133,7 @@
   }
 
   function toast(message, kind) {
-    try { window.deplao.ui.toast(String(message).slice(0, 300), kind || 'info'); } catch { /* outside Deplao */ }
+    try { window.deplao.ui.toast(String(message).slice(0, 300), kind || 'info'); } catch { /* outside Zagi */ }
   }
 
   // ── Copy / download ──────────────────────────────────────────────────────

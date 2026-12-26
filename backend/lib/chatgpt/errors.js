@@ -1,6 +1,6 @@
 'use strict';
 /**
- * OpenAI "ChatGPT plan usage" failures → Deplao's six codes, per developers.openai.com/siwc/token-sharing-open-source/
+ * OpenAI "ChatGPT plan usage" failures → Zagi's six codes, per developers.openai.com/siwc/token-sharing-open-source/
  * errors-and-recovery. The original status, code and request id are kept (AiError.original) for the log; the message is
  * what the user reads.
  */

@@ -1,10 +1,10 @@
-# Deplao Connect AI
+# Zagi Connect AI
 
-Dùng ChatGPT, Claude Code hoặc Google Antigravity bạn đã có làm trợ lý AI cho Deplao: gợi ý trả lời, khung AI, node AI
+Dùng ChatGPT, Claude Code hoặc Google Antigravity bạn đã có làm trợ lý AI cho Zagi: gợi ý trả lời, khung AI, node AI
 trong workflow, ứng dụng khác. Không cần API key, mỗi lượt trừ vào hạn mức gói của bạn. Có thêm trợ lý hỗ trợ khách hàng:
 đọc thư mục dự án ở chế độ chỉ đọc và trả lời ngay trong hội thoại.
 
-Cần Deplao 26.11.3 trở lên.
+Cần Zagi 26.11.3 trở lên.
 
 ## Bắt đầu
 
@@ -14,7 +14,7 @@ Cần Deplao 26.11.3 trở lên.
    nhập trong cửa sổ dòng lệnh ứng dụng mở ra. Chưa cài thì bấm "Cách cài".
 3. Bấm "Tạo trợ lý". Trợ lý mới hiện trong Tích hợp → Trợ lý AI, chọn nó ở gợi ý trả lời, khung AI hoặc node AI.
 
-Nên đặt **trợ lý dự phòng** cho trợ lý này (trong Deplao, trang trợ lý): khi hết lượt hoặc mất đăng nhập, Deplao tự
+Nên đặt **trợ lý dự phòng** cho trợ lý này (trong Zagi, trang trợ lý): khi hết lượt hoặc mất đăng nhập, Zagi tự
 chuyển sang trợ lý dự phòng.
 
 ## Google Antigravity
@@ -91,7 +91,7 @@ chuyển sang trợ lý dự phòng.
 - Tra cứu hết số bước mà chưa xong thì bot vẫn trả lời bằng những gì đã đọc, ghi "tra chưa hết".
 - Bot tự phân loại cho ứng dụng (người trong hội thoại không thấy): hướng dẫn, cài đặt sai, do nền tảng (Facebook,
   Zalo...), nghi lỗi, đề xuất cải tiến, cần thêm thông tin, trò chuyện.
-- Nghi lỗi của sản phẩm thì bot tự tạo công việc trong Deplao. Hội thoại có nhân viên chăm sóc khách hàng hoặc khách
+- Nghi lỗi của sản phẩm thì bot tự tạo công việc trong Zagi. Hội thoại có nhân viên chăm sóc khách hàng hoặc khách
   không thấy công việc hay chữ kỹ thuật nào; bạn nhận thông báo và ghi chú riêng. Công việc gồm tóm tắt, thông tin đã có,
   cả cuộc trao đổi, câu bot đã trả lời, ghi chú kỹ thuật, ảnh và video trong hội thoại (tệp đính kèm) và danh sách việc
   cần làm. Cùng lỗi gặp lại trong 14 ngày thì ghi thêm bình luận vào công việc cũ. Hội thoại toàn Kỹ thuật thấy dòng

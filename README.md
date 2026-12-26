@@ -1,10 +1,10 @@
-# Deplao Connect AI (local-ai-deplao-app)
+# Zagi Connect AI (local-ai-deplao-app)
 
-A [Deplao](https://deplaoapp.com) app that serves every Deplao AI feature (reply suggestions, the AI panel, workflow AI
+A [Zagi](https://deplaoapp.com) app that serves every Zagi AI feature (reply suggestions, the AI panel, workflow AI
 nodes, other apps) from the ChatGPT, Claude Code or Google Antigravity plan the user already has, instead of an API key,
 and shows what the AI is doing on a monitoring page with logs.
 
-User guide (Vietnamese): [README.vi.md](README.vi.md). Contracts with Deplao and with the page: [docs/CONTRACTS.md](docs/CONTRACTS.md).
+User guide (Vietnamese): [README.vi.md](README.vi.md). Contracts with Zagi and with the page: [docs/CONTRACTS.md](docs/CONTRACTS.md).
 Architecture: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Status
@@ -21,21 +21,21 @@ Architecture: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Requirements
 
-- Deplao >= 26.11.3 with the `aiProviders` extension point (platform "Từ ứng dụng" for assistants).
-- Node >= 20 for the tests and scripts (the backend itself runs inside Deplao and has no dependencies).
+- Zagi >= 26.11.3 with the `aiProviders` extension point (platform "Từ ứng dụng" for assistants).
+- Node >= 20 for the tests and scripts (the backend itself runs inside Zagi and has no dependencies).
 
 ## Development
 
 ```bash
 npm test                # unit tests (node --test, 2 at a time)
 npm run validate        # manifest + JSON checks
-node scripts/dev-preview.mjs 5791   # the page in a normal browser, real backend, in-memory Deplao
+node scripts/dev-preview.mjs 5791   # the page in a normal browser, real backend, in-memory Zagi
 ```
 
-The preview serves `ui/` with a stand-in for Deplao's `/__deplao/sdk.js`; `POST /__simulate?n=20` runs 20 turns on the
+The preview serves `ui/` with a stand-in for Zagi's `/__deplao/sdk.js`; `POST /__simulate?n=20` runs 20 turns on the
 "Giả lập" connection (switch it on in Cài đặt → Nâng cao first) so every page has data.
 
-To try it in Deplao: Công cụ → Ứng dụng, API & Webhook → Phát triển ứng dụng → Thêm thư mục đang phát triển → this
+To try it in Zagi: Công cụ → Ứng dụng, API & Webhook → Phát triển ứng dụng → Thêm thư mục đang phát triển → this
 folder. Then Tích hợp → Trợ lý AI → new assistant → "Từ ứng dụng" → one of this app's connections.
 
 ## Layout
@@ -54,7 +54,7 @@ docs/                   CONTRACTS, ARCHITECTURE
 ## How each connection runs
 
 **ChatGPT** (`backend/lib/providers/chatgpt.js`): OpenAI "Sign in with ChatGPT" plan usage for open-source local apps.
-First sign-in registers the app (`client_id=dynamic_agent_client`, `agent_name_hint=Deplao`, a stable
+First sign-in registers the app (`client_id=dynamic_agent_client`, `agent_name_hint=Zagi`, a stable
 `ext_agent_host_id`), loopback callback on `127.0.0.1`, PKCE, ID token checked against OpenAI's JWKS. Turns are
 `POST https://api.openai.com/v1/responses` with `store: false`, `stream: true`, read until `response.completed`.
 Tokens live only in `deplao.secrets`; refreshes are serialized; sign-out revokes the refresh token.

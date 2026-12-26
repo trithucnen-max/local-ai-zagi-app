@@ -11,7 +11,7 @@ const { newId } = require('./util');
 
 const MAX_STEPS = 100;
 
-/** Deplao features someone is waiting on; everything else is background work. 'local' = this app's own "Thử nhanh". */
+/** Zagi features someone is waiting on; everything else is background work. 'local' = this app's own "Thử nhanh". */
 const INTERACTIVE = new Set(['suggestions', 'chat', 'test', 'employee', 'local']);
 // Support-group turns ('group') are background work unless the runtime marks them interactive (/hoi, a tag).
 
@@ -32,7 +32,7 @@ function featureLabel(feature) {
 
 const str = (v, max = 200) => (typeof v === 'string' && v ? v.slice(0, max) : undefined);
 
-/** The origin fields worth keeping (Deplao sends AiRequestOrigin). */
+/** The origin fields worth keeping (Zagi sends AiRequestOrigin). */
 function cleanOrigin(origin) {
   const o = origin && typeof origin === 'object' ? origin : {};
   return {
@@ -125,7 +125,7 @@ function finishError(turn, err, at) {
   // The provider's own error text, kept for support; token-like strings are masked in case a provider echoes one.
   turn.providerError = err.original ? maskTokens(String(err.original)).slice(0, 500) : null;
   turn.retryAfterMs = err.retryAfterMs || null;
-  // Deplao answers with the assistant's fallback assistant after these codes (when one is set).
+  // Zagi answers with the assistant's fallback assistant after these codes (when one is set).
   turn.fallbackHint = turn.kind === 'deplao' && FALLBACK_CODES.has(err.code);
   if (Number.isInteger(err.exitCode)) turn.exitCode = err.exitCode;
   if (err.extra && typeof err.extra === 'object') turn.extra = err.extra;

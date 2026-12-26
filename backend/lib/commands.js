@@ -71,11 +71,11 @@ const AVATARS_PER_CALL = 40;
 const AVATAR_MAX_BASE64 = 1_500_000;
 
 /**
- * One member of a group as the page shows it, from Deplao's Telegram shape ({ id, firstName, lastName, username, isBot,
- * hasPhoto }) or Zalo shape ({ member_id, display_name, avatar }). `avatar` is kept only as a web address; a photo Deplao
+ * One member of a group as the page shows it, from Zagi's Telegram shape ({ id, firstName, lastName, username, isBot,
+ * hasPhoto }) or Zalo shape ({ member_id, display_name, avatar }). `avatar` is kept only as a web address; a photo Zagi
  * keeps on the machine is `hasAvatarFile` (read with groupMemberAvatars).
  */
-/** One group of an account as the picker shows it (Deplao's conversation shape); `avatar` only as an https address. */
+/** One group of an account as the picker shows it (Zagi's conversation shape); `avatar` only as an https address. */
 function groupOf(raw) {
   if (!raw || typeof raw !== 'object') return null;
   const id = String(raw.thread_id ?? raw.id ?? '');
@@ -88,8 +88,8 @@ function groupOf(raw) {
 }
 
 /**
- * Pictures read through a Deplao file operation (`opOf(id)` → [operation, params]) as data: URLs, a few at a time (each
- * is a file Deplao reads from disk); one that is missing, too big or not an image is left out (the page shows initials).
+ * Pictures read through a Zagi file operation (`opOf(id)` → [operation, params]) as data: URLs, a few at a time (each
+ * is a file Zagi reads from disk); one that is missing, too big or not an image is left out (the page shows initials).
  */
 async function avatarsOf(ctx, ids, opOf) {
   if (!Array.isArray(ids)) throw new CommandError(t('Dữ liệu không hợp lệ'));
@@ -103,7 +103,7 @@ async function avatarsOf(ctx, ids, opOf) {
         if (file && typeof file.base64 === 'string' && /^image\/(?:jpeg|png|webp|gif)$/.test(file.mime || '') && file.base64.length <= AVATAR_MAX_BASE64) {
           avatars[id] = `data:${file.mime};base64,${file.base64}`;
         }
-      } catch { /* no picture (or an older Deplao) */ }
+      } catch { /* no picture (or an older Zagi) */ }
     }));
   }
   return avatars;
@@ -259,14 +259,14 @@ const commands = {
     const list = Array.isArray(res) ? res : (res && (Array.isArray(res.data) ? res.data : res.members)) || [];
     return { members: list.map(memberOf).filter(Boolean) };
   },
-  /** Profile photos Deplao keeps on the machine (Telegram members), as data: URLs for the page; missing ones are left out. */
+  /** Profile photos Zagi keeps on the machine (Telegram members), as data: URLs for the page; missing ones are left out. */
   groupMemberAvatars: async (_engine, p, ctx) => {
     const accountId = text(p.accountId, 64, t('Chọn tài khoản'));
     const groupId = text(p.groupId, 64, t('Chọn nhóm'));
     return { avatars: await avatarsOf(ctx, p.ids, userId => ['getGroupMemberAvatar', { accountId, groupId, userId }]) };
   },
   /**
-   * Pictures of groups: the ones Deplao keeps on the machine (Telegram) as data: URLs; with `web: true` a group without
+   * Pictures of groups: the ones Zagi keeps on the machine (Telegram) as data: URLs; with `web: true` a group without
    * such a file gets its https picture (Zalo, Facebook) through getConversation.
    */
   groupAvatars: async (_engine, p, ctx) => {

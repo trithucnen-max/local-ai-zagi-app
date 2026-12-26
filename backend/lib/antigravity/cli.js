@@ -96,7 +96,7 @@ function atLeast(version, min) {
 
 /**
  * The agent file of a run. Without `excludeDefaultComponents` and both `inherit*` switches off, the user's own rules and
- * MCP servers would reach the AI (Deplao's own MCP server, which can send messages, may be one of them). Values are
+ * MCP servers would reach the AI (Zagi's own MCP server, which can send messages, may be one of them). Values are
  * written as JSON, which YAML reads.
  * @param {{ name: string, systemPrompt?: string, webSearch?: boolean, server?: { url: string, token: string, tools: string[] }|null }} spec
  */

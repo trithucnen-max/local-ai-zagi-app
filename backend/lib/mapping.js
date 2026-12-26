@@ -1,6 +1,6 @@
 'use strict';
 /**
- * Deplao sends an OpenAI-style message list ({ role: system | user | assistant, content }) to every provider. These pure
+ * Zagi sends an OpenAI-style message list ({ role: system | user | assistant, content }) to every provider. These pure
  * functions turn it into what each connection takes. The texts added here are prompt text for the AI, not UI text, so
  * they are not translated.
  */

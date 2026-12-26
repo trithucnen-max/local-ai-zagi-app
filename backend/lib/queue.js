@@ -4,11 +4,11 @@
  *  - Work someone is waiting for (interactive: reply suggestions, the AI panel, tests, employees) starts before background
  *    work (workflows, other apps, API); first come first served inside each class.
  *  - Each connection runs at most `capacity(providerId)` turns at once.
- *  - At most 50 turns wait; a turn that waits longer than 120 s, or past Deplao's deadline, fails with AI_TIMEOUT.
+ *  - At most 50 turns wait; a turn that waits longer than 120 s, or past Zagi's deadline, fails with AI_TIMEOUT.
  *  - A turn that runs past the run timeout (or the deadline) is aborted through its AbortSignal: AI_TIMEOUT.
  *  - Caps per connection per hour / day: at the cap background work fails with AI_LIMIT, interactive work still runs.
  *  - After a connection answers AI_LIMIT it is paused until the time the provider gave (15 min when unknown); waiting work
- *    of that connection fails right away with AI_LIMIT so Deplao moves on to the fallback assistant. When the pause ends,
+ *    of that connection fails right away with AI_LIMIT so Zagi moves on to the fallback assistant. When the pause ends,
  *    one turn goes through as a probe; the others keep failing fast until the probe says the limit is over.
  * The clock is injectable so tests can drive time.
  */

@@ -1,7 +1,7 @@
 'use strict';
 /**
  * t(): every user-visible backend string goes through here. Vietnamese is the source language and the dictionary key,
- * like Deplao's own tr(). setLanguage() picks a dictionary from locales/<code>.json (added when the app is translated);
+ * like Zagi's own tr(). setLanguage() picks a dictionary from locales/<code>.json (added when the app is translated);
  * a missing dictionary or key falls back to the Vietnamese text. {{name}} placeholders are filled from `vars`.
  *
  * tIn(lang, ...) is the same for one given language: messages posted in a support group follow the group's language,
@@ -50,7 +50,7 @@ function tIn(lang, text, vars) {
 let checkedAt = 0;
 
 /**
- * Follows the app's language: Deplao has no event for a language change, so it is read again from system.info at most
+ * Follows the app's language: Zagi has no event for a language change, so it is read again from system.info at most
  * every 30 s when something is about to show text (page commands, group turns). `force` reads it now.
  */
 async function refreshLanguage(deplao, { force = false, now = Date.now() } = {}) {
@@ -59,7 +59,7 @@ async function refreshLanguage(deplao, { force = false, now = Date.now() } = {})
   try {
     const info = deplao && deplao.system ? await deplao.system.info() : null;
     if (info) setLanguage(info.language);
-  } catch { /* older Deplao without a language: keep the current one */ }
+  } catch { /* older Zagi without a language: keep the current one */ }
 }
 
 module.exports = { t, tIn, setLanguage, refreshLanguage };

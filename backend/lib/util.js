@@ -50,7 +50,7 @@ function isDayKey(value) {
   return typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value);
 }
 
-/** Text of the last user message (Deplao sends the whole conversation). */
+/** Text of the last user message (Zagi sends the whole conversation). */
 function lastUserText(messages) {
   const list = Array.isArray(messages) ? messages : [];
   for (let i = list.length - 1; i >= 0; i--) {

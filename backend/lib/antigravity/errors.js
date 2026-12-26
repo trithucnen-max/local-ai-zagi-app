@@ -1,6 +1,6 @@
 'use strict';
 /**
- * Failures of the Antigravity CLI → Deplao's six codes. The CLI reports them in its result event, in an `AGY_ERROR` line
+ * Failures of the Antigravity CLI → Zagi's six codes. The CLI reports them in its result event, in an `AGY_ERROR` line
  * on stderr, or as plain text with a non-zero exit (cli.js failureText); the words are matched loosely because they
  * change between versions.
  */

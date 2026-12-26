@@ -1,5 +1,5 @@
 /*
- * Vanilla UI kit (window.KIT): controls, popups, dialogs and settings rows that follow Deplao's form kit.
+ * Vanilla UI kit (window.KIT): controls, popups, dialogs and settings rows that follow Zagi's form kit.
  * Needs window.AI (lib.js) only at call time: T for text, h for DOM, toast for errors. Styles live in kit.css.
  */
 (function () {

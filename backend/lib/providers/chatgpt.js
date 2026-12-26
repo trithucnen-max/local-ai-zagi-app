@@ -137,7 +137,7 @@ function createChatGpt(deps) {
 
   function planUsageError() {
     if (account && account.planUsage === false) {
-      return new AiError('AI_NOT_ELIGIBLE', t('Bạn chưa cho phép Deplao dùng gói ChatGPT, hãy đăng nhập lại và đồng ý'));
+      return new AiError('AI_NOT_ELIGIBLE', t('Bạn chưa cho phép Zagi dùng gói ChatGPT, hãy đăng nhập lại và đồng ý'));
     }
     if (account && account.notEligibleAt) {
       return new AiError('AI_NOT_ELIGIBLE', t('Gói ChatGPT này chưa được OpenAI cho dùng trong ứng dụng khác (gói Free, Go hoặc chính sách của workspace)'));
@@ -320,7 +320,7 @@ function createChatGpt(deps) {
           log('info', t('Đã thu hồi phiên ChatGPT'));
         } catch (err) {
           log('warn', t('OpenAI chưa xác nhận thu hồi phiên'), { status: err.status || null, error: String(err.message) });
-          message = t('Đã đăng xuất trên máy này nhưng OpenAI chưa xác nhận thu hồi. Có thể ngắt kết nối Deplao trong cài đặt ChatGPT.');
+          message = t('Đã đăng xuất trên máy này nhưng OpenAI chưa xác nhận thu hồi. Có thể ngắt kết nối Zagi trong cài đặt ChatGPT.');
         }
       }
       await saveTokens(null);
@@ -382,7 +382,7 @@ function createChatGpt(deps) {
     if (cb.state !== attempt.state) throw new Error(t('mã state không khớp'));
     if (cb.error) {
       if (cb.error === 'access_denied') {
-        log('info', t('Bạn đã không cho phép Deplao dùng gói ChatGPT'));
+        log('info', t('Bạn đã không cho phép Zagi dùng gói ChatGPT'));
         if (account) await saveAccount({ ...account, planUsage: false });
         return;
       }

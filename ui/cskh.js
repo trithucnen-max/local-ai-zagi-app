@@ -114,7 +114,7 @@
     return field;
   }
 
-  /** Models of a connection, without this app's own assistants (Deplao picks those like a model, an assistant cannot). */
+  /** Models of a connection, without this app's own assistants (Zagi picks those like a model, an assistant cannot). */
   function modelsOf(connection) {
     return call('models', { id: connection }).then(r => ((r && r.models) || []).filter(m => !/^assistant:/.test(m.value))).catch(() => []);
   }
@@ -616,7 +616,7 @@
         return rowEl;
       }) : h('div', { class: 'cx-empty' }, T('Không có hội thoại nào khớp.')));
 
-      /** Pictures Deplao keeps on the machine for the conversations shown, 40 at a time (the first 80). */
+      /** Pictures Zagi keeps on the machine for the conversations shown, 40 at a time (the first 80). */
       const loadPhotos = async list => {
         const want = list.filter(x => x.hasAvatarFile && !photos.has(x.id)).map(x => x.id).slice(0, 80);
         for (let i = 0; i < want.length; i += 40) {
@@ -627,7 +627,7 @@
         }
       };
 
-      // Typing filters the recent list at once; from 2 letters Deplao also searches all of them by name (accent-free).
+      // Typing filters the recent list at once; from 2 letters Zagi also searches all of them by name (accent-free).
       let searchTimer = null;
       const search = K.input({ search: true, placeholder: T('Tìm theo tên'), onInput: () => { clearTimeout(searchTimer); searchTimer = setTimeout(() => runSearch().catch(err), 250); } });
       const runSearch = async () => {
@@ -725,7 +725,7 @@
                 onChange: v => { if (v) { draft.roles[mb.id] = v; draft.memberNames[mb.id] = label; } else { delete draft.roles[mb.id]; delete draft.memberNames[mb.id]; } },
               }));
           }))));
-        // Photos Deplao keeps on the machine come after the names, 40 at a time.
+        // Photos Zagi keeps on the machine come after the names, 40 at a time.
         const want = shown.filter(mb => mb.hasAvatarFile).map(mb => mb.id);
         const accountId = draft.accountId;
         for (let i = 0; i < want.length; i += 40) {

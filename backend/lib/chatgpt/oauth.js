@@ -2,7 +2,7 @@
 /**
  * "Sign in with ChatGPT" for an open-source, locally run app with ChatGPT plan usage
  * (developers.openai.com/siwc/token-sharing-open-source/sign-in):
- *  - first registration with client_id=dynamic_agent_client + agent_name_hint "Deplao"; the callback returns the issued
+ *  - first registration with client_id=dynamic_agent_client + agent_name_hint "Zagi"; the callback returns the issued
  *    client id (oaiapp_...) that every later sign-in, refresh and revocation uses;
  *  - loopback redirect http://127.0.0.1:<port>/auth/callback, PKCE S256, fresh state and nonce per attempt;
  *  - a stable ext_agent_host_id per machine (urn:uuid:...);
@@ -23,7 +23,7 @@ const SCOPES = 'openid profile email offline_access resource.invoke chatgpt.toke
 const PLAN_SCOPE = 'chatgpt.tokens.use.direct';
 const DYNAMIC_CLIENT = 'dynamic_agent_client';
 /** The app's real name, the same on every install (OpenAI: agent_name_hint). */
-const AGENT_NAME = 'Deplao';
+const AGENT_NAME = 'Zagi';
 const CALLBACK_PATH = '/auth/callback';
 const LOGIN_TIMEOUT_MS = 5 * 60_000;
 const CLOCK_SKEW_S = 120;
@@ -92,8 +92,8 @@ function startCallbackServer({ timeoutMs = LOGIN_TIMEOUT_MS } = {}) {
       const ok = !q.error && q.code;
       res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
       res.end(ok
-        ? page(t('Đã nhận đăng nhập ChatGPT'), t('Quay lại Deplao để xem kết quả. Bạn có thể đóng tab này.'))
-        : page(t('Chưa đăng nhập được ChatGPT'), t('Bạn đã huỷ hoặc chưa cho phép. Quay lại Deplao để thử lại.')));
+        ? page(t('Đã nhận đăng nhập ChatGPT'), t('Quay lại Zagi để xem kết quả. Bạn có thể đóng tab này.'))
+        : page(t('Chưa đăng nhập được ChatGPT'), t('Bạn đã huỷ hoặc chưa cho phép. Quay lại Zagi để thử lại.')));
       settle({
         code: q.code || '', state: q.state || '', clientId: q.client_id || '', scope: q.scope || '',
         error: q.error || '', errorDescription: q.error_description || '',
