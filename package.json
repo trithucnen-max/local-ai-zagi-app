@@ -1,0 +1,32 @@
+{
+  "name": "local-ai-zagi-app",
+  "version": "0.2.0",
+  "private": true,
+  "description": "Zagi app: use the ChatGPT, Claude Code or Google Antigravity plan you already have as the AI assistant for every Zagi AI feature, with a monitoring page and logs.",
+  "keywords": [
+    "deplao",
+    "deplao-plugin",
+    "chatgpt",
+    "claude-code",
+    "antigravity",
+    "ai-assistant"
+  ],
+  "license": "MIT",
+  "author": "Zagi Community",
+  "homepage": "https://github.com/trithucnen-max/local-ai-zagi-app#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/trithucnen-max/local-ai-zagi-app.git"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "node --test --test-concurrency=2 \"test/*.test.js\"",
+    "validate": "node scripts/validate-manifest.mjs",
+    "check": "node --test --test-concurrency=2 \"test/*.test.js\" && node scripts/validate-manifest.mjs",
+    "pack": "node scripts/pack.mjs",
+    "i18n": "node scripts/i18n-extract.mjs --check",
+    "preview": "node scripts/dev-preview.mjs 5791"
+  }
+}
