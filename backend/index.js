@@ -4,7 +4,7 @@
  * Google Antigravity plan the user already has, with a monitoring page.
  *
  *  - aiProviders.{chatgpt,claude,antigravity,gia-lap}: Zagi sends every turn of an assistant on these providers here.
- *  - commands: what the app's page calls with deplao.backend.call (docs/CONTRACTS.md).
+ *  - commands: what the app's page calls with zagi.backend.call (docs/CONTRACTS.md).
  * Everything goes through one Engine (lib/engine.js), created on first use.
  */
 const os = require('node:os');
@@ -25,10 +25,10 @@ function ensureEngine(ctx) {
   if (engine) return Promise.resolve(engine);
   if (!starting) {
     starting = (async () => {
-      const next = new Engine({ dataDir: dataDirOf(ctx), deplao: ctx && ctx.deplao });
+      const next = new Engine({ dataDir: dataDirOf(ctx), deplao: ctx && ctx.zagi });
       await next.init();
       // Support groups: own assistants, bindings, message events.
-      next.cskh = new CskhRuntime({ engine: next, deplao: ctx && ctx.deplao, dataDir: dataDirOf(ctx) });
+      next.cskh = new CskhRuntime({ engine: next, deplao: ctx && ctx.zagi, dataDir: dataDirOf(ctx) });
       await next.cskh.init();
       engine = next;
       return next;
@@ -57,7 +57,7 @@ function provider(id) {
 /** @type {import('@deplao/plugin-sdk').PluginBackend} */
 module.exports = {
   async activate(ctx) {
-    await refreshLanguage(ctx && ctx.deplao, { force: true });
+    await refreshLanguage(ctx && ctx.zagi, { force: true });
     await ensureEngine(ctx);
   },
 
@@ -82,7 +82,7 @@ module.exports = {
     name,
     async (params, ctx) => {
       // The page reloads after a language change, so its calls also pick up the new language.
-      await refreshLanguage(ctx && ctx.deplao);
+      await refreshLanguage(ctx && ctx.zagi);
       return fn(await ensureEngine(ctx), params && typeof params === 'object' && !Array.isArray(params) ? params : {}, ctx);
     },
   ])),

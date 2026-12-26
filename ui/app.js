@@ -116,7 +116,7 @@
     const r = await call('connectionAction', { id, action: 'login' });
     if (r.authUrl) {
       try {
-        await window.deplao.ui.openExternal(r.authUrl);
+        await window.zagi.ui.openExternal(r.authUrl);
       } catch (err) {
         toast(T('Không mở được trình duyệt: {{m}}', { m: err.message }), 'error');
         return r;
@@ -131,7 +131,7 @@
   }
 
   function openUrl(url) {
-    Promise.resolve(window.deplao.ui.openExternal(url)).catch(err => toast(err.message, 'error'));
+    Promise.resolve(window.zagi.ui.openExternal(url)).catch(err => toast(err.message, 'error'));
   }
 
   let welcomeShown = false;
@@ -740,7 +740,7 @@
         label: T('Chọn'), kind: 'secondary', onClick: async () => {
           let r = null;
           try {
-            const ui = window.deplao.ui;
+            const ui = window.zagi.ui;
             r = await (ui.pickFile ? ui.pickFile({ title }) : ui.pickFolder({ title }));
           } catch (err) { toast(err.message, 'error'); return; }
           if (r && r.path) { input.value = r.path; await commit(r.path); }

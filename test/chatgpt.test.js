@@ -78,21 +78,21 @@ const OK_STREAM = sse([
 
 async function signedInProvider(opts = {}) {
   oauth.resetDiscoveryCache();
-  const deplao = fakeDeplao();
+  const zagi = fakeDeplao();
   const openai = fakeOpenAI();
   const now = opts.now || (() => Date.now());
-  await deplao.storage.set('chatgpt.account', { clientId: 'oaiapp_1', email: 'chu@shop.vn', subject: 'sub-1', planUsage: true, planType: 'plus', welcomed: true });
-  await deplao.storage.set('chatgpt.hostId', 'urn:uuid:11111111-1111-4111-8111-111111111111');
-  await deplao.secrets.set('chatgpt.tokens', JSON.stringify({
+  await zagi.storage.set('chatgpt.account', { clientId: 'oaiapp_1', email: 'chu@shop.vn', subject: 'sub-1', planUsage: true, planType: 'plus', welcomed: true });
+  await zagi.storage.set('chatgpt.hostId', 'urn:uuid:11111111-1111-4111-8111-111111111111');
+  await zagi.secrets.set('chatgpt.tokens', JSON.stringify({
     access_token: 'at-1', refresh_token: 'rt-1', id_token: 'id-1', scopes: ['chatgpt.tokens.use.direct'],
     expires_at: opts.expiresAt !== undefined ? opts.expiresAt : now() + 3600_000, saved_at: now(),
   }));
   const settings = normalize({});
   const logs = [];
   const provider = createChatGpt({
-    settings: () => settings, log: (...a) => logs.push(a), secrets: deplao.secrets, storage: deplao.storage, now, fetch: openai.fetchImpl, retryDelays: [5, 10],
+    settings: () => settings, log: (...a) => logs.push(a), secrets: zagi.secrets, storage: zagi.storage, now, fetch: openai.fetchImpl, retryDelays: [5, 10],
   });
-  return { provider, deplao, openai, logs };
+  return { provider, zagi, openai, logs };
 }
 
 const request = { messages: [{ role: 'system', content: 'Bạn bán hàng.' }, { role: 'user', content: 'Còn hàng không?' }], maxTokens: 200 };
@@ -179,7 +179,7 @@ test('temporary failures are retried twice, then reported', async () => {
 });
 
 test('not eligible (Free / Go): reported once, later turns refused without calling OpenAI until "Kiểm tra lại"', async () => {
-  const { provider, openai, deplao } = await signedInProvider();
+  const { provider, openai, zagi } = await signedInProvider();
   openai.state.responses.push(() => json({ error: { code: 'subscription_sharing_user_not_eligible' } }, 403));
   await assert.rejects(run(provider), err => err.code === 'AI_NOT_ELIGIBLE');
   const before = openai.calls.filter(c => c.url === RESPONSES_URL).length;
@@ -188,12 +188,12 @@ test('not eligible (Free / Go): reported once, later turns refused without calli
   const status = await provider.status();
   assert.deepEqual([status.ready, status.state], [false, 'not-eligible']);
   await provider.check();
-  assert.equal((await deplao.storage.get('chatgpt.account')).notEligibleAt, null);
+  assert.equal((await zagi.storage.get('chatgpt.account')).notEligibleAt, null);
 });
 
 test('an access token close to expiry is refreshed once for two turns; the rotated refresh token is saved', async () => {
   let t0 = Date.now();
-  const { provider, openai, deplao } = await signedInProvider({ now: () => t0, expiresAt: t0 + 60_000 });
+  const { provider, openai, zagi } = await signedInProvider({ now: () => t0, expiresAt: t0 + 60_000 });
   let refreshes = 0;
   openai.state.tokenAnswers.push(async form => {
     refreshes++;
@@ -208,16 +208,16 @@ test('an access token close to expiry is refreshed once for two turns; the rotat
   openai.state.responses.push(() => streamed(OK_STREAM), () => streamed(OK_STREAM));
   await Promise.all([run(provider), run(provider)]);
   assert.equal(refreshes, 1);
-  const saved = JSON.parse(await deplao.secrets.get('chatgpt.tokens'));
+  const saved = JSON.parse(await zagi.secrets.get('chatgpt.tokens'));
   assert.deepEqual([saved.access_token, saved.refresh_token], ['at-2', 'rt-2']);
   assert.ok(openai.calls.filter(c => c.url === RESPONSES_URL).every(c => c.headers.authorization === 'Bearer at-2'));
 });
 
 test('a dead refresh token clears the session and asks for a new sign-in', async () => {
-  const { provider, openai, deplao } = await signedInProvider({ expiresAt: Date.now() - 1000 });
+  const { provider, openai, zagi } = await signedInProvider({ expiresAt: Date.now() - 1000 });
   openai.state.tokenAnswers.push(() => json({ error: 'invalid_grant' }, 400));
   await assert.rejects(run(provider), err => err.code === 'AI_AUTH');
-  assert.equal(await deplao.secrets.get('chatgpt.tokens'), null);
+  assert.equal(await zagi.secrets.get('chatgpt.tokens'), null);
   assert.equal((await provider.status()).ready, false);
 });
 
@@ -235,11 +235,11 @@ test('models: only list-visible models, server order kept', async () => {
 
 test('first sign-in: dynamic registration URL, callback, code exchange, ID token check, saved credentials', async () => {
   oauth.resetDiscoveryCache();
-  const deplao = fakeDeplao();
+  const zagi = fakeDeplao();
   const openai = fakeOpenAI();
   const settings = normalize({});
   const changes = [];
-  const provider = createChatGpt({ settings: () => settings, log() {}, secrets: deplao.secrets, storage: deplao.storage, fetch: openai.fetchImpl, onChange: id => changes.push(id) });
+  const provider = createChatGpt({ settings: () => settings, log() {}, secrets: zagi.secrets, storage: zagi.storage, fetch: openai.fetchImpl, onChange: id => changes.push(id) });
   const { authUrl } = await provider.login();
   const url = new URL(authUrl);
   assert.equal(url.origin + url.pathname, oauth.AUTHORIZE_URL);
@@ -267,11 +267,11 @@ test('first sign-in: dynamic registration URL, callback, code exchange, ID token
   });
   const page = await fetch(`${q.redirect_uri}?code=code-1&state=${encodeURIComponent(q.state)}&client_id=oaiapp_new&scope=chatgpt.tokens.use.direct`);
   assert.equal(page.status, 200);
-  for (let i = 0; i < 50 && !(await deplao.secrets.get('chatgpt.tokens')); i++) await new Promise(r => setTimeout(r, 10));
-  const account = await deplao.storage.get('chatgpt.account');
+  for (let i = 0; i < 50 && !(await zagi.secrets.get('chatgpt.tokens')); i++) await new Promise(r => setTimeout(r, 10));
+  const account = await zagi.storage.get('chatgpt.account');
   assert.deepEqual([account.clientId, account.email, account.subject, account.planUsage], ['oaiapp_new', 'chu@shop.vn', 'sub-9', true]);
-  assert.equal(JSON.parse(await deplao.secrets.get('chatgpt.tokens')).access_token, 'at-new');
-  assert.equal(JSON.stringify(await deplao.storage.get('chatgpt.account')).includes('at-new'), false, 'tokens only in secrets');
+  assert.equal(JSON.parse(await zagi.secrets.get('chatgpt.tokens')).access_token, 'at-new');
+  assert.equal(JSON.stringify(await zagi.storage.get('chatgpt.account')).includes('at-new'), false, 'tokens only in secrets');
   const status = await provider.status();
   assert.deepEqual([status.ready, status.welcome], [true, true]);
   assert.ok(changes.length >= 1);
@@ -286,31 +286,31 @@ test('first sign-in: dynamic registration URL, callback, code exchange, ID token
 
 test('a callback with the wrong state or a forged ID token saves nothing', async () => {
   oauth.resetDiscoveryCache();
-  const deplao = fakeDeplao();
+  const zagi = fakeDeplao();
   const openai = fakeOpenAI();
-  const provider = createChatGpt({ settings: () => normalize({}), log() {}, secrets: deplao.secrets, storage: deplao.storage, fetch: openai.fetchImpl });
+  const provider = createChatGpt({ settings: () => normalize({}), log() {}, secrets: zagi.secrets, storage: zagi.storage, fetch: openai.fetchImpl });
   let q = Object.fromEntries(new URL((await provider.login()).authUrl).searchParams.entries());
   await fetch(`${q.redirect_uri}?code=c&state=wrong&client_id=oaiapp_x`);
   await new Promise(r => setTimeout(r, 50));
-  assert.equal(await deplao.secrets.get('chatgpt.tokens'), null);
+  assert.equal(await zagi.secrets.get('chatgpt.tokens'), null);
 
   const { privateKey: other } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
   q = Object.fromEntries(new URL((await provider.login()).authUrl).searchParams.entries());
   openai.state.tokenAnswers.push(() => json({ access_token: 'a', refresh_token: 'r', expires_in: 3600, scope: 'chatgpt.tokens.use.direct', id_token: idToken({ aud: 'oaiapp_x', sub: 's', nonce: q.nonce }, other) }));
   await fetch(`${q.redirect_uri}?code=c&state=${encodeURIComponent(q.state)}&client_id=oaiapp_x`);
   await new Promise(r => setTimeout(r, 100));
-  assert.equal(await deplao.secrets.get('chatgpt.tokens'), null);
+  assert.equal(await zagi.secrets.get('chatgpt.tokens'), null);
 });
 
 test('declined plan usage keeps the sign-in off and the next sign-in asks for consent', async () => {
   oauth.resetDiscoveryCache();
-  const deplao = fakeDeplao();
+  const zagi = fakeDeplao();
   const openai = fakeOpenAI();
-  const provider = createChatGpt({ settings: () => normalize({}), log() {}, secrets: deplao.secrets, storage: deplao.storage, fetch: openai.fetchImpl });
+  const provider = createChatGpt({ settings: () => normalize({}), log() {}, secrets: zagi.secrets, storage: zagi.storage, fetch: openai.fetchImpl });
   const q = Object.fromEntries(new URL((await provider.login()).authUrl).searchParams.entries());
   openai.state.tokenAnswers.push(() => json({ access_token: 'a', refresh_token: 'r', expires_in: 3600, scope: 'openid email profile', id_token: idToken({ aud: 'oaiapp_y', sub: 's', nonce: q.nonce }) }));
   await fetch(`${q.redirect_uri}?code=c&state=${encodeURIComponent(q.state)}&client_id=oaiapp_y`);
-  for (let i = 0; i < 50 && !(await deplao.storage.get('chatgpt.account')); i++) await new Promise(r => setTimeout(r, 10));
+  for (let i = 0; i < 50 && !(await zagi.storage.get('chatgpt.account')); i++) await new Promise(r => setTimeout(r, 10));
   await new Promise(r => setTimeout(r, 30));
   const status = await provider.status();
   assert.deepEqual([status.ready, status.state], [false, 'not-eligible']);
@@ -320,13 +320,13 @@ test('declined plan usage keeps the sign-in off and the next sign-in asks for co
 });
 
 test('sign-out revokes the refresh token with the issued client id, then forgets the tokens', async () => {
-  const { provider, openai, deplao } = await signedInProvider();
+  const { provider, openai, zagi } = await signedInProvider();
   await provider.logout();
   const revoke = openai.calls.find(c => c.url === 'https://auth.openai.com/revoke');
   const form = new URLSearchParams(revoke.body);
   assert.deepEqual([form.get('token'), form.get('token_type_hint'), form.get('client_id')], ['rt-1', 'refresh_token', 'oaiapp_1']);
-  assert.equal(await deplao.secrets.get('chatgpt.tokens'), null);
-  assert.equal((await deplao.storage.get('chatgpt.account')).clientId, 'oaiapp_1', 'the registration is kept for the next sign-in');
+  assert.equal(await zagi.secrets.get('chatgpt.tokens'), null);
+  assert.equal((await zagi.storage.get('chatgpt.account')).clientId, 'oaiapp_1', 'the registration is kept for the next sign-in');
 });
 
 test('verifyIdToken refuses a wrong audience, nonce or an expired token', async () => {

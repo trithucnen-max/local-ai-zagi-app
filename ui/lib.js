@@ -18,7 +18,7 @@
 
   async function loadLanguage() {
     try {
-      const info = await window.deplao.system.info();
+      const info = await window.zagi.system.info();
       if (info && info.locale) locale = info.locale;
       const lang = info && info.language;
       if (lang && lang !== 'vi' && /^[a-zA-Z-]{2,10}$/.test(lang)) {
@@ -122,10 +122,10 @@
 
   // ── Backend ──────────────────────────────────────────────────────────────
 
-  /** deplao.backend.call with the error turned into a readable message. */
+  /** zagi.backend.call with the error turned into a readable message. */
   async function call(name, params) {
     try {
-      return await window.deplao.backend.call(name, params || {});
+      return await window.zagi.backend.call(name, params || {});
     } catch (err) {
       const msg = err && (err.message || err.error) ? String(err.message || err.error) : T('Lỗi không rõ');
       throw new Error(msg);
@@ -133,7 +133,7 @@
   }
 
   function toast(message, kind) {
-    try { window.deplao.ui.toast(String(message).slice(0, 300), kind || 'info'); } catch { /* outside Zagi */ }
+    try { window.zagi.ui.toast(String(message).slice(0, 300), kind || 'info'); } catch { /* outside Zagi */ }
   }
 
   // ── Copy / download ──────────────────────────────────────────────────────

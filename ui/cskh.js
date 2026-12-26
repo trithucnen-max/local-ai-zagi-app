@@ -28,7 +28,7 @@
 
   async function pickFolder(title) {
     try {
-      const r = await window.deplao.ui.pickFolder({ title });
+      const r = await window.zagi.ui.pickFolder({ title });
       return r && r.path ? r.path : null;
     } catch (err) {
       toast(err.message, 'error');

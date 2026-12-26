@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * npm run validate: checks deplao-plugin.json with the rules of Deplao's src/services/plugins/manifest.ts that apply to
+ * npm run validate: checks zagi-plugin.json with the rules of Deplao's src/services/plugins/manifest.ts that apply to
  * this app (runtime local, aiProviders, permissions, pages), that the files it names exist, and that every .json file in
  * the repository parses. Exits 1 with the list of problems.
  */
@@ -32,7 +32,7 @@ export function checkManifest(m, dir = root) {
   if (typeof m.name !== 'string' || !m.name.trim() || m.name.length > 60) add('name', 'required, at most 60 characters');
   if (!SEMVER_RE.test(m.version || '')) add('version', 'x.y.z');
   if (m.apiVersion !== 1) add('apiVersion', 'must be 1');
-  if (m.minDeplaoVersion !== undefined && !SEMVER_RE.test(m.minDeplaoVersion)) add('minDeplaoVersion', 'x.y.z');
+  if (m.minZagiVersion !== undefined && !SEMVER_RE.test(m.minZagiVersion)) add('minZagiVersion', 'x.y.z');
   if (m.runtime !== 'local') add('runtime', 'this app needs "local"');
   if (/claude code|anthropic/i.test(m.name || '')) add('name', 'must not use "Claude Code" or "Anthropic" (vendor terms)');
   const perms = Array.isArray(m.permissions) ? m.permissions : [];
@@ -80,13 +80,13 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     try { JSON.parse(fs.readFileSync(file, 'utf8')); } catch (err) { problems.push(`${path.relative(root, file)}: invalid JSON (${err.message})`); }
   }
   let manifest = null;
-  try { manifest = JSON.parse(fs.readFileSync(path.join(root, 'deplao-plugin.json'), 'utf8')); } catch { /* reported above */ }
+  try { manifest = JSON.parse(fs.readFileSync(path.join(root, 'zagi-plugin.json'), 'utf8')); } catch { /* reported above */ }
   problems.push(...checkManifest(manifest));
   const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
   if (manifest && pkg.version !== manifest.version) problems.push(`version: package.json ${pkg.version} != manifest ${manifest.version}`);
   if (problems.length) {
-    console.error(`deplao-plugin.json: ${problems.length} problem(s)\n - ${problems.join('\n - ')}`);
+    console.error(`zagi-plugin.json: ${problems.length} problem(s)\n - ${problems.join('\n - ')}`);
     process.exit(1);
   }
-  console.log('deplao-plugin.json OK');
+  console.log('zagi-plugin.json OK');
 }

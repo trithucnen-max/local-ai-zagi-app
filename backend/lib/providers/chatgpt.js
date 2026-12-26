@@ -4,7 +4,7 @@
  * access token, `store: false`, `stream: true`, read until response.completed (a usage limit can arrive mid-stream).
  *
  * Saved state: plugin storage "chatgpt.account" (issued client id, email, subject, plan usage granted, not-eligible mark,
- * welcome shown) and "chatgpt.hostId"; the tokens only in deplao.secrets "chatgpt.tokens". Refreshes are serialized
+ * welcome shown) and "chatgpt.hostId"; the tokens only in zagi.secrets "chatgpt.tokens". Refreshes are serialized
  * (rotating refresh token). One ChatGPT account at a time.
  */
 const { AiError } = require('../errors');

@@ -1,6 +1,6 @@
 'use strict';
 /**
- * Commands the app's own page calls with deplao.backend.call(name, params). Every input is checked here; a refused input
+ * Commands the app's own page calls with zagi.backend.call(name, params). Every input is checked here; a refused input
  * throws an Error whose message the page shows as is. Shapes are documented in docs/CONTRACTS.md.
  */
 const { t } = require('./t');
@@ -99,7 +99,7 @@ async function avatarsOf(ctx, ids, opOf) {
     await Promise.all(wanted.slice(i, i + 4).map(async id => {
       try {
         const [op, params] = opOf(id);
-        const file = await ctx.deplao.call(op, params);
+        const file = await ctx.zagi.call(op, params);
         if (file && typeof file.base64 === 'string' && /^image\/(?:jpeg|png|webp|gif)$/.test(file.mime || '') && file.base64.length <= AVATAR_MAX_BASE64) {
           avatars[id] = `data:${file.mime};base64,${file.base64}`;
         }
@@ -239,23 +239,23 @@ const commands = {
     return { dirs: out };
   },
   // Pickers for the group form: accounts, their groups, the members of one group.
-  accounts: async (_engine, _p, ctx) => ({ accounts: await ctx.deplao.call('listAccounts', {}) }),
+  accounts: async (_engine, _p, ctx) => ({ accounts: await ctx.zagi.call('listAccounts', {}) }),
   /** Groups of an account (never 1:1 chats), most recent first (200), or the ones whose name matches `q`. */
   groupList: async (_engine, p, ctx) => {
     const accountId = text(p.accountId, 64, t('Chọn tài khoản'));
     const search = p.q ? { search: text(p.q, 100, t('Chữ tìm quá dài')) } : {};
     // kind "user": 1:1 chats, from the conversation list (which mixes both kinds), never the account's own chat.
     if (p.kind === 'user') {
-      const res = await ctx.deplao.call('listConversations', { accountId, limit: 200, ...search });
+      const res = await ctx.zagi.call('listConversations', { accountId, limit: 200, ...search });
       const list = Array.isArray(res) ? res : (res && Array.isArray(res.data) ? res.data : []);
       return { groups: list.filter(x => x && x.type === 'user' && String(x.thread_id) !== accountId).map(groupOf).filter(Boolean) };
     }
-    const res = await ctx.deplao.call('listGroups', { accountId, limit: 200, ...search });
+    const res = await ctx.zagi.call('listGroups', { accountId, limit: 200, ...search });
     const list = Array.isArray(res) ? res : (res && Array.isArray(res.data) ? res.data : []);
     return { groups: list.map(groupOf).filter(Boolean) };
   },
   groupMembers: async (_engine, p, ctx) => {
-    const res = await ctx.deplao.call('listGroupMembers', { accountId: text(p.accountId, 64, t('Chọn tài khoản')), groupId: text(p.groupId, 64, t('Chọn nhóm')), limit: 500 });
+    const res = await ctx.zagi.call('listGroupMembers', { accountId: text(p.accountId, 64, t('Chọn tài khoản')), groupId: text(p.groupId, 64, t('Chọn nhóm')), limit: 500 });
     const list = Array.isArray(res) ? res : (res && (Array.isArray(res.data) ? res.data : res.members)) || [];
     return { members: list.map(memberOf).filter(Boolean) };
   },
@@ -276,7 +276,7 @@ const commands = {
       const rest = [...new Set(p.ids.filter(id => typeof id === 'string' && MEMBER_ID.test(id) && !avatars[id]))].slice(0, AVATARS_PER_CALL);
       await Promise.all(rest.map(async threadId => {
         try {
-          const group = groupOf(await ctx.deplao.call('getConversation', { accountId, threadId }));
+          const group = groupOf(await ctx.zagi.call('getConversation', { accountId, threadId }));
           if (group && group.avatar) avatars[threadId] = group.avatar;
         } catch { /* initials */ }
       }));
@@ -286,7 +286,7 @@ const commands = {
 
   diagnostics: async (engine, _p, ctx) => {
     let appVersion = null;
-    try { appVersion = (await ctx.deplao.system.info()).appVersion; } catch { /* optional */ }
+    try { appVersion = (await ctx.zagi.system.info()).appVersion; } catch { /* optional */ }
     return engine.diagnostics(appVersion);
   },
 };

@@ -32,7 +32,7 @@ npm run validate        # manifest + JSON checks
 node scripts/dev-preview.mjs 5791   # the page in a normal browser, real backend, in-memory Zagi
 ```
 
-The preview serves `ui/` with a stand-in for Zagi's `/__deplao/sdk.js`; `POST /__simulate?n=20` runs 20 turns on the
+The preview serves `ui/` with a stand-in for Zagi's `/__zagi/sdk.js`; `POST /__simulate?n=20` runs 20 turns on the
 "Giả lập" connection (switch it on in Cài đặt → Nâng cao first) so every page has data.
 
 To try it in Zagi: Công cụ → Ứng dụng, API & Webhook → Phát triển ứng dụng → Thêm thư mục đang phát triển → this
@@ -41,7 +41,7 @@ folder. Then Tích hợp → Trợ lý AI → new assistant → "Từ ứng dụ
 ## Layout
 
 ```
-deplao-plugin.json      manifest (id io.github.babyvibe.aitrenmay, runtime local)
+zagi-plugin.json      manifest (id io.github.babyvibe.aitrenmay, runtime local)
 backend/index.js        entry: aiProviders + commands for the page
 backend/lib/            engine, queue, records, store, stats, privacy, settings, mapping, providers/, claude/, antigravity/,
                         cskh/ (support assistants and bound conversations)

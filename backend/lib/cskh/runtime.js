@@ -152,7 +152,7 @@ class CskhRuntime {
   }
 
   async init() {
-    const get = async (k, d) => { const v = await this.deplao.storage.get(k); return v === null || v === undefined ? d : v; };
+    const get = async (k, d) => { const v = await this.zagi.storage.get(k); return v === null || v === undefined ? d : v; };
     this.assistants = (await get('assistants', [])).map(a => model.normalizeAssistant(a));
     this.groups = (await get('groups', [])).map(g => model.normalizeGroup(g));
     this.probes = await get('cskh.probes', {});
@@ -167,17 +167,17 @@ class CskhRuntime {
     this.convSessions = await get('cskh.convSessions', {});
     this.knowledgePending = await get('cskh.knowledgePending', []);
     await this.closeInterrupted();
-    if (this.groups.length && this.deplao.events && typeof this.deplao.events.on === 'function') this.subscribe();
+    if (this.groups.length && this.zagi.events && typeof this.zagi.events.on === 'function') this.subscribe();
   }
 
   subscribe() {
     if (this.unsubscribe) return;
     try {
       // message.* = received + sent: the owner's own questions, typed from the account that reads the group, are "sent".
-      const offMessages = this.deplao.events.on('message.*', ev => this.onEvent(ev).catch(err => this.log('error', t('Lỗi khi xử lý tin nhóm'), { error: String(err && err.message) })));
+      const offMessages = this.zagi.events.on('message.*', ev => this.onEvent(ev).catch(err => this.log('error', t('Lỗi khi xử lý tin nhóm'), { error: String(err && err.message) })));
       // "Đang gõ" keeps a batch open while the person is still writing (an app without the event just batches by time).
       let offTyping = null;
-      try { offTyping = this.deplao.events.on('conversation.typing', ev => { try { this.onTyping(ev); } catch { /* best effort */ } }); } catch { /* no typing events */ }
+      try { offTyping = this.zagi.events.on('conversation.typing', ev => { try { this.onTyping(ev); } catch { /* best effort */ } }); } catch { /* no typing events */ }
       this.unsubscribe = () => {
         if (typeof offMessages === 'function') offMessages();
         if (typeof offTyping === 'function') offTyping();
@@ -196,7 +196,7 @@ class CskhRuntime {
   }
 
   async save(key, value) {
-    await this.deplao.storage.set(key, value);
+    await this.zagi.storage.set(key, value);
   }
 
   // ── Assistants and groups (page commands) ──────────────────────────────────
@@ -800,7 +800,7 @@ class CskhRuntime {
     let row = null;
     if (id) {
       try {
-        row = await this.deplao.call('getMessage', { accountId: binding.accountId, threadId: binding.threadId, msgId: id });
+        row = await this.zagi.call('getMessage', { accountId: binding.accountId, threadId: binding.threadId, msgId: id });
       } catch (err) {
         this.log('warn', t('Không đọc được tin được trích dẫn'), { error: String(err && err.message) });
       }
@@ -852,7 +852,7 @@ class CskhRuntime {
     if (hit && this.now() - hit.at < MEMBERS_KEEP_MS) return hit.members;
     let members = null;
     try {
-      const res = await this.deplao.call('listGroupMembers', { accountId: binding.accountId, groupId: binding.threadId, limit: 500 });
+      const res = await this.zagi.call('listGroupMembers', { accountId: binding.accountId, groupId: binding.threadId, limit: 500 });
       const list = Array.isArray(res) ? res : (res && (Array.isArray(res.data) ? res.data : res.members));
       // Telegram members come as { id }, Zalo ones as { member_id } (Zagi's saved list).
       // Names too, for the messages given as context (stored messages keep no sender name).
@@ -1234,7 +1234,7 @@ class CskhRuntime {
     const before = (Number(first && first.timestamp) || this.now()) - 1;
     let items = [];
     try {
-      const res = await this.deplao.call('listMessages', {
+      const res = await this.zagi.call('listMessages', {
         accountId: binding.accountId, threadId: binding.threadId, limit: Math.min(200, limits.max * 2), before,
         ...(binding.topicId ? { topic_id: binding.topicId } : {}),
       });
@@ -1347,7 +1347,7 @@ class CskhRuntime {
     let found = null;
     try {
       const at = Number(m.timestamp) || this.now();
-      const res = await this.deplao.call('listMessages', {
+      const res = await this.zagi.call('listMessages', {
         accountId: account, threadId: binding.threadId, limit: 50, before: at + QUOTE_MATCH_MS, ...(binding.topicId ? { topic_id: binding.topicId } : {}),
       });
       const items = Array.isArray(res) ? res : (res && Array.isArray(res.data) ? res.data : []);
@@ -1370,7 +1370,7 @@ class CskhRuntime {
     const ids = [];
     let quote = (await this.quoteIdFor(binding, m)) || undefined;
     for (const part of format.splitMessage(text)) {
-      const send = q => this.deplao.call('sendMessage', {
+      const send = q => this.zagi.call('sendMessage', {
         accountId: binding.replyAccountId || binding.accountId, threadId: binding.threadId, text: part,
         ...(q ? { quote_msg_id: q } : {}), ...(binding.topicId ? { topic_id: binding.topicId } : {}),
       });
@@ -1407,7 +1407,7 @@ class CskhRuntime {
     const accountId = binding.replyAccountId || binding.accountId;
     if (!accountId || !binding.threadId) return;
     try {
-      await this.deplao.call('markConversationUnread', { accountId, threadId: binding.threadId, reason: 'ai_reply' });
+      await this.zagi.call('markConversationUnread', { accountId, threadId: binding.threadId, reason: 'ai_reply' });
       this.unreadMarkError = null;
     } catch (err) {
       const error = String((err && err.message) || err);
@@ -1512,7 +1512,7 @@ class CskhRuntime {
     try {
       let sent = 0;
       for (const part of format.splitMessage(text)) {
-        const res = await this.deplao.call('sendMessage', { accountId: binding.accountId, threadId: String(userId), thread_type: 'user', text: part });
+        const res = await this.zagi.call('sendMessage', { accountId: binding.accountId, threadId: String(userId), thread_type: 'user', text: part });
         sent += ((res && res.sent) || []).length;
       }
       return sent > 0;
@@ -1530,7 +1530,7 @@ class CskhRuntime {
     this.engine.notify(title || t('Ghi chú kỹ thuật'), `${assistant.name}: ${(body || text).slice(0, 200)}`, 'info');
     if (binding.channel !== 'telegram_user') return;
     try {
-      await this.deplao.call('sendMessage', { accountId: binding.accountId, threadId: binding.accountId, text: format.splitMessage(text)[0] });
+      await this.zagi.call('sendMessage', { accountId: binding.accountId, threadId: binding.accountId, text: format.splitMessage(text)[0] });
     } catch (err) {
       this.log('warn', t('Không gửi được ghi chú riêng'), { error: String(err && err.message) });
     }
@@ -1539,7 +1539,7 @@ class CskhRuntime {
   /** "Đang gõ" every 5 s; in "Ngắn" / "Chi tiết" also one progress message edited at most every 3 s. */
   async startProgress(binding, assistant, m) {
     const account = binding.replyAccountId || binding.accountId;
-    const typing = () => this.deplao.call('sendTyping', { accountId: account, threadId: binding.threadId, ...(binding.topicId ? { topic_id: binding.topicId } : {}) }).catch(() => {});
+    const typing = () => this.zagi.call('sendTyping', { accountId: account, threadId: binding.threadId, ...(binding.topicId ? { topic_id: binding.topicId } : {}) }).catch(() => {});
     typing();
     const typingTimer = this.useTimers ? setInterval(typing, TYPING_EVERY_MS) : null;
     if (typingTimer && typingTimer.unref) typingTimer.unref();
@@ -1561,7 +1561,7 @@ class CskhRuntime {
       if (!msgId || text === lastText) return;
       lastText = text;
       lastEdit = this.now();
-      try { await this.deplao.call('editMessage', { accountId: account, threadId: binding.threadId, msgId, text }); } catch { msgId = null; }
+      try { await this.zagi.call('editMessage', { accountId: account, threadId: binding.threadId, msgId, text }); } catch { msgId = null; }
     };
     return {
       step: line => {
@@ -1595,7 +1595,7 @@ class CskhRuntime {
         const id = msgId;
         this.markOwn(binding, { id, text: parts[0] });
         try {
-          await this.deplao.call('editMessage', { accountId: account, threadId: binding.threadId, msgId: id, text: parts[0] });
+          await this.zagi.call('editMessage', { accountId: account, threadId: binding.threadId, msgId: id, text: parts[0] });
         } catch {
           return [];
         }
@@ -1626,7 +1626,7 @@ class CskhRuntime {
       if (!e || this.now() - (Number(e.at) || 0) > INFLIGHT_KEEP_MS) continue;
       const L = e.lang || '';
       const text = tIn(L, '🤖 {{name}}: lượt này bị gián đoạn, anh/chị gửi lại câu hỏi giúp nhé.', { name: e.name });
-      try { await this.deplao.call('editMessage', { accountId: e.account, threadId: e.threadId, msgId: e.msgId, text }); } catch { /* the message is gone */ }
+      try { await this.zagi.call('editMessage', { accountId: e.account, threadId: e.threadId, msgId: e.msgId, text }); } catch { /* the message is gone */ }
     }
     this.inflight = {};
     await this.save('cskh.inflight', this.inflight);
@@ -1678,7 +1678,7 @@ class CskhRuntime {
         try { fs.appendFileSync(twin.file, `\n\n${comment}\n`); } catch (err) { this.log('warn', t('Không ghi được file ghi chú công việc'), { error: String(err && err.message) }); }
       }
       if (twin.taskId) {
-        try { await this.deplao.call('addErpTaskComment', { id: twin.taskId, content: comment }); } catch (err) { this.log('warn', t('Không ghi được lần gặp thêm vào công việc'), { error: String(err && err.message) }); }
+        try { await this.zagi.call('addErpTaskComment', { id: twin.taskId, content: comment }); } catch (err) { this.log('warn', t('Không ghi được lần gặp thêm vào công việc'), { error: String(err && err.message) }); }
       }
       await this.save('cskh.tasks', this.tasks);
       return { title: twin.title, merged: true, taskId: twin.taskId || null, count: twin.count };
@@ -1708,17 +1708,17 @@ class CskhRuntime {
       const input = d => ({ title: d.title, description: d.html, priority: d.priority, status: 'todo', ...(assistant.task.erpProjectId ? { project_id: assistant.task.erpProjectId } : {}) });
       let task;
       try {
-        task = await this.deplao.call('createErpTask', attachments.length ? { ...input(doc), attachments } : input(doc));
+        task = await this.zagi.call('createErpTask', attachments.length ? { ...input(doc), attachments } : input(doc));
       } catch (err) {
         // The attachments must never cost the task itself.
         if (!attachments.length) throw err;
         this.log('warn', t('Công việc không nhận tệp đính kèm, tạo lại không kèm tệp'), { error: String(err && err.message) });
         doc = taskdoc.buildTask({ ...base, attached: 0 });
-        task = await this.deplao.call('createErpTask', input(doc));
+        task = await this.zagi.call('createErpTask', input(doc));
       }
       taskId = task && task.id ? String(task.id) : null;
       for (const item of taskId ? doc.checklist : []) {
-        try { await this.deplao.call('addErpChecklistItem', { id: taskId, content: item }); } catch (err) {
+        try { await this.zagi.call('addErpChecklistItem', { id: taskId, content: item }); } catch (err) {
           this.log('warn', t('Không thêm được checklist cho công việc'), { error: String(err && err.message) });
           break;
         }
@@ -1751,7 +1751,7 @@ class CskhRuntime {
     for (const ref of picked) {
       let file;
       try {
-        file = await this.deplao.call('downloadMessageMedia', { accountId: binding.accountId, threadId: binding.threadId, msgId: ref.msgId });
+        file = await this.zagi.call('downloadMessageMedia', { accountId: binding.accountId, threadId: binding.threadId, msgId: ref.msgId });
       } catch (err) {
         this.log('warn', t('Không lấy được ảnh, video cho công việc'), { error: String(err && err.message) });
         continue;

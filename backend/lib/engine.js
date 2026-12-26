@@ -65,8 +65,8 @@ class Engine {
     const deps = {
       settings: () => this.settings,
       log: (...a) => this.log(...a),
-      secrets: this.deplao && this.deplao.secrets,
-      storage: this.deplao && this.deplao.storage,
+      secrets: this.deplao && this.zagi.secrets,
+      storage: this.deplao && this.zagi.storage,
       dataDir: this.dataDir,
       now: () => this.now(),
       // A connection changed on its own (sign-in finished in the browser, session expired): refresh its card.
@@ -130,11 +130,11 @@ class Engine {
   }
 
   async storageGet(key) {
-    try { return this.deplao && this.deplao.storage ? await this.deplao.storage.get(key) : null; } catch { return null; }
+    try { return this.deplao && this.zagi.storage ? await this.zagi.storage.get(key) : null; } catch { return null; }
   }
 
   async storageSet(key, value) {
-    if (this.deplao && this.deplao.storage) await this.deplao.storage.set(key, value);
+    if (this.deplao && this.zagi.storage) await this.zagi.storage.set(key, value);
   }
 
   // ── Technical log ──────────────────────────────────────────────────────────
@@ -345,7 +345,7 @@ class Engine {
   /** This app's assistants in Zagi (GET /ai/assistants shows an app only its own); null when Zagi cannot list them. */
   async ownAssistants() {
     try {
-      const list = await this.deplao.call('listAiAssistants', {});
+      const list = await this.zagi.call('listAiAssistants', {});
       return (Array.isArray(list) ? list : []).map(a => ({
         id: a.id,
         name: a.name,
@@ -390,7 +390,7 @@ class Engine {
     const body = { name, platform: 'plugin', base_url: `plugin://${PLUGIN_ID}/${providerId}`, enabled: true };
     const model = this.settings.connections[providerId] && this.settings.connections[providerId].model;
     if (model) body.model = model;
-    const created = await this.deplao.call('createAiAssistant', body);
+    const created = await this.zagi.call('createAiAssistant', body);
     this.log('info', 'deplao', t('Đã tạo trợ lý {{name}} trong Zagi', { name }));
     return { id: created && created.id, name: (created && created.name) || name };
   }
@@ -517,7 +517,7 @@ class Engine {
 
   notify(title, body, level) {
     try {
-      const ui = this.deplao && this.deplao.ui;
+      const ui = this.deplao && this.zagi.ui;
       if (ui && typeof ui.notify === 'function') Promise.resolve(ui.notify({ title: String(title).slice(0, 80), body: String(body || '').slice(0, 300), level })).catch(() => {});
     } catch { /* notifications are best effort */ }
   }

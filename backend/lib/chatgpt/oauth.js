@@ -7,7 +7,7 @@
  *  - loopback redirect http://127.0.0.1:<port>/auth/callback, PKCE S256, fresh state and nonce per attempt;
  *  - a stable ext_agent_host_id per machine (urn:uuid:...);
  *  - the ID token is checked against OpenAI's JWKS (issuer, audience, expiry, nonce) before anything is saved.
- * Tokens never appear in URLs or logs; the caller stores them with deplao.secrets.
+ * Tokens never appear in URLs or logs; the caller stores them with zagi.secrets.
  */
 const crypto = require('node:crypto');
 const http = require('node:http');

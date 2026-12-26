@@ -96,7 +96,7 @@ test('t(): Vietnamese by default, the app language when a dictionary exists, pla
 
 test('group members: names from the Telegram or Zalo shape, photos only as web addresses or as files to read', async () => {
   const calls = [];
-  const deplao = {
+  const zagi = {
     call: async (op, p) => {
       calls.push([op, p]);
       if (op === 'listGroupMembers') {
@@ -116,21 +116,21 @@ test('group members: names from the Telegram or Zalo shape, photos only as web a
       throw new Error(`unexpected ${op}`);
     },
   };
-  const { members } = await commands.groupMembers(null, { accountId: 'a1', groupId: 'g1' }, { deplao });
+  const { members } = await commands.groupMembers(null, { accountId: 'a1', groupId: 'g1' }, { zagi });
   assert.deepEqual(members, [
     { id: '17', name: 'Minh Trần', username: 'minhtran', isBot: false, avatar: '', hasAvatarFile: true },
     { id: '18', name: '@only_user', username: 'only_user', isBot: false, avatar: '', hasAvatarFile: false },
     { id: 'z9', name: 'Lan', username: '', isBot: false, avatar: 'https://s120-ava-talk.zadn.vn/a.jpg', hasAvatarFile: false },
     { id: 'z10', name: 'Hoa', username: '', isBot: false, avatar: '', hasAvatarFile: true },
   ]);
-  const { avatars } = await commands.groupMemberAvatars(null, { accountId: 'a1', groupId: 'g1', ids: ['17', 'z10', 'missing', '../etc', 17] }, { deplao });
+  const { avatars } = await commands.groupMemberAvatars(null, { accountId: 'a1', groupId: 'g1', ids: ['17', 'z10', 'missing', '../etc', 17] }, { zagi });
   assert.deepEqual(avatars, { 17: 'data:image/jpeg;base64,AAAA' }, 'only real pictures; an svg or a missing one is left out');
   assert.deepEqual(calls.filter(c => c[0] === 'getGroupMemberAvatar').map(c => c[1].userId), ['17', 'z10', 'missing']);
-  await assert.rejects(async () => commands.groupMemberAvatars(null, { accountId: 'a1', groupId: 'g1', ids: 'all' }, { deplao }), Error);
+  await assert.rejects(async () => commands.groupMemberAvatars(null, { accountId: 'a1', groupId: 'g1', ids: 'all' }, { zagi }), Error);
 });
 
 test('group picker: groups by name with their picture as an https address or a file to read', async () => {
-  const deplao = {
+  const zagi = {
     call: async (op, p) => {
       if (op === 'listGroups') {
         assert.equal(p.limit, 200);
@@ -148,19 +148,19 @@ test('group picker: groups by name with their picture as an https address or a f
       throw new Error(`unexpected ${op}`);
     },
   };
-  const { groups } = await commands.groupList(null, { accountId: 'a1' }, { deplao });
+  const { groups } = await commands.groupList(null, { accountId: 'a1' }, { zagi });
   assert.deepEqual(groups, [
     { id: '-100', name: 'Nhóm hỗ trợ', type: 'group', channel: 'telegram_user', avatar: '', hasAvatarFile: true, lastAt: 5 },
     { id: 'z1', name: 'Shop HN', type: 'group', channel: 'zalo', avatar: 'https://s120-ava-grp-talk.zadn.vn/a.jpg', hasAvatarFile: false, lastAt: 0 },
     { id: '-200', name: 'Cũ', type: 'group', channel: 'telegram_user', avatar: '', hasAvatarFile: false, lastAt: 0 },
   ], 'a path on the machine never reaches the page');
-  assert.deepEqual((await commands.groupAvatars(null, { accountId: 'a1', ids: ['-100', 'z1'] }, { deplao })).avatars, { '-100': 'data:image/jpeg;base64,BBBB' });
-  assert.deepEqual((await commands.groupAvatars(null, { accountId: 'a1', ids: ['-100', 'z1'], web: true }, { deplao })).avatars, { '-100': 'data:image/jpeg;base64,BBBB', z1: 'https://s120-ava-grp-talk.zadn.vn/a.jpg' });
+  assert.deepEqual((await commands.groupAvatars(null, { accountId: 'a1', ids: ['-100', 'z1'] }, { zagi })).avatars, { '-100': 'data:image/jpeg;base64,BBBB' });
+  assert.deepEqual((await commands.groupAvatars(null, { accountId: 'a1', ids: ['-100', 'z1'], web: true }, { zagi })).avatars, { '-100': 'data:image/jpeg;base64,BBBB', z1: 'https://s120-ava-grp-talk.zadn.vn/a.jpg' });
   await assert.rejects(async () => commands.saveGroups({ cskh: {} }, { groups: 'all' }), Error);
 });
 
 test('1:1 chats for the picker: people only, never the account itself', async () => {
-  const deplao = {
+  const zagi = {
     call: async (op, p) => {
       assert.equal(op, 'listConversations');
       assert.equal(p.search, 'lan');
@@ -171,6 +171,6 @@ test('1:1 chats for the picker: people only, never the account itself', async ()
       ];
     },
   };
-  const { groups } = await commands.groupList(null, { accountId: 'a1', q: 'lan', kind: 'user' }, { deplao });
+  const { groups } = await commands.groupList(null, { accountId: 'a1', q: 'lan', kind: 'user' }, { zagi });
   assert.deepEqual(groups.map(g => [g.id, g.type, g.hasAvatarFile]), [['u1', 'user', true]]);
 });

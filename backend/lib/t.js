@@ -53,11 +53,11 @@ let checkedAt = 0;
  * Follows the app's language: Zagi has no event for a language change, so it is read again from system.info at most
  * every 30 s when something is about to show text (page commands, group turns). `force` reads it now.
  */
-async function refreshLanguage(deplao, { force = false, now = Date.now() } = {}) {
+async function refreshLanguage(zagi, { force = false, now = Date.now() } = {}) {
   if (!force && now - checkedAt < 30_000) return;
   checkedAt = now;
   try {
-    const info = deplao && deplao.system ? await deplao.system.info() : null;
+    const info = deplao && zagi.system ? await zagi.system.info() : null;
     if (info) setLanguage(info.language);
   } catch { /* older Zagi without a language: keep the current one */ }
 }

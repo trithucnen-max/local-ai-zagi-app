@@ -60,7 +60,7 @@ function rmDir(dir) {
   fs.rmSync(dir, { recursive: true, force: true });
 }
 
-/** The parts of ctx.deplao the backend uses, kept in memory. */
+/** The parts of ctx.zagi the backend uses, kept in memory. */
 function fakeDeplao(opts = {}) {
   const storage = new Map(Object.entries(opts.storage || {}));
   const secrets = new Map();

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Preview the app page in a normal browser without Deplao: serves ui/ and locales/, a stand-in for Deplao's
- * /__deplao/sdk.js whose backend.call reaches the REAL backend (backend/index.js) running in this process, with an
+ * /__zagi/sdk.js whose backend.call reaches the REAL backend (backend/index.js) running in this process, with an
  * in-memory Deplao (storage, secrets, assistants) and data in .tmp/preview-data.
  *
  *   node scripts/dev-preview.mjs [port=5791]
@@ -36,7 +36,7 @@ const PREVIEW_GROUPS = [
 const PREVIEW_CHATS = [
   ['900000003', 'Nhóm kỹ thuật nội bộ', true], ['900000004', 'Quản lý 01', false], ['tg-owner', 'Saved Messages', false],
 ].map(([id, name, file]) => ({ thread_id: id, display_name: name, type: 'user', channel: 'telegram_user', avatar_url: '', ...(file ? { has_avatar_file: true } : {}) }));
-const deplao = {
+const zagi = {
   storage: {
     get: async k => (storage.has(k) ? structuredClone(storage.get(k)) : null),
     set: async (k, v) => { storage.set(k, structuredClone(v)); },
@@ -100,10 +100,10 @@ const deplao = {
     throw new Error(`preview: ${operationId} is not available`);
   },
 };
-const ctx = { deplao, dataDir, pluginId: 'io.github.trithucnen-max.aitrenmay', settings: {} };
+const ctx = { zagi, dataDir, pluginId: 'io.github.trithucnen-max.aitrenmay', settings: {} };
 await backend.activate(ctx);
 
-const SDK = `window.deplao = {
+const SDK = `window.zagi = {
   backend: { call: async (name, params) => {
     const res = await fetch('/__backend', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name, params }) });
     const body = await res.json();
@@ -148,7 +148,7 @@ async function simulate(n) {
 http.createServer(async (req, res) => {
   const url = new URL(req.url, `http://localhost:${port}`);
   try {
-    if (url.pathname === '/__deplao/sdk.js') {
+    if (url.pathname === '/__zagi/sdk.js') {
       res.writeHead(200, { 'content-type': TYPES['.js'] });
       res.end(SDK);
       return;

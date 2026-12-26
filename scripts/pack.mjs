@@ -12,7 +12,7 @@ import { fileURLToPath } from 'node:url';
 import { createZip, readZip } from './lib/zip.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const manifest = JSON.parse(fs.readFileSync(path.join(root, 'deplao-plugin.json'), 'utf8'));
+const manifest = JSON.parse(fs.readFileSync(path.join(root, 'zagi-plugin.json'), 'utf8'));
 
 execFileSync(process.execPath, [path.join(root, 'scripts', 'validate-manifest.mjs')], { stdio: 'inherit' });
 execFileSync(process.execPath, [path.join(root, 'scripts', 'i18n-extract.mjs'), '--check'], { stdio: 'inherit' });
@@ -31,7 +31,7 @@ function list(dir) {
 }
 
 const files = [
-  'deplao-plugin.json', 'icon.svg', 'LICENSE', 'CHANGELOG.md',
+  'zagi-plugin.json', 'icon.svg', 'LICENSE', 'CHANGELOG.md',
   ...list('backend'), ...list('ui'),
   'locales/en.json', 'locales/zh-CN.json',
 ].sort();

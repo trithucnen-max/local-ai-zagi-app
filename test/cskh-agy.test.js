@@ -331,14 +331,14 @@ async function chat(fakeEnv = {}, { photo = JPEG } = {}) {
   const code = tempDir('agy-code');
   fs.mkdirSync(path.join(code, 'src', 'pos'), { recursive: true });
   fs.writeFileSync(path.join(code, 'src', 'pos', 'sync.ts'), 'export function syncOrders() {}');
-  const deplao = fakeDeplao();
+  const zagi = fakeDeplao();
   const listeners = {};
-  deplao.events = { on: (type, cb) => { listeners[type] = cb; return () => {}; } };
+  zagi.events = { on: (type, cb) => { listeners[type] = cb; return () => {}; } };
   const sent = [];
   const tasks = [];
   const answersById = new Map();
-  const baseCall = deplao.call;
-  deplao.call = async (op, p) => {
+  const baseCall = zagi.call;
+  zagi.call = async (op, p) => {
     if (op === 'sendMessage') { const id = String(900 + sent.length); sent.push({ ...p, id }); answersById.set(id, p.text); return { sent: [{ type: 'text', msg_id: id }] }; }
     if (op === 'editMessage') { answersById.set(String(p.msgId), p.text); return { ok: true }; }
     if (op === 'createErpTask') { tasks.push(p); return { id: `task-${tasks.length}` }; }
@@ -354,9 +354,9 @@ async function chat(fakeEnv = {}, { photo = JPEG } = {}) {
     env: { ...process.env, FAKE_AGY_LOG: logFile, FAKE_AGY_LOGIN: 'chu@shop.vn', ...fakeEnv },
     find: () => ({ path: 'agy-test', configured: false }), spawn: spawnFake,
   });
-  const engine = new Engine({ dataDir: root, deplao, timers: false, providers: { chatgpt: scriptedProvider('chatgpt'), claude: scriptedProvider('claude'), antigravity: google, 'gia-lap': scriptedProvider('gia-lap') } });
+  const engine = new Engine({ dataDir: root, zagi, timers: false, providers: { chatgpt: scriptedProvider('chatgpt'), claude: scriptedProvider('claude'), antigravity: google, 'gia-lap': scriptedProvider('gia-lap') } });
   await engine.init();
-  const runtime = new CskhRuntime({ engine, deplao, dataDir: root, timers: false, findCli: () => ({ path: null }) });
+  const runtime = new CskhRuntime({ engine, zagi, dataDir: root, timers: false, findCli: () => ({ path: null }) });
   engine.cskh = runtime;
   await runtime.init();
   const assistant = await runtime.saveAssistant({

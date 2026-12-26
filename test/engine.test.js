@@ -19,11 +19,11 @@ const request = (extra = {}) => ({
 
 async function setup(opts = {}) {
   const root = tempDir();
-  const deplao = fakeDeplao(opts);
+  const zagi = fakeDeplao(opts);
   const providers = { chatgpt: scriptedProvider('chatgpt', { needsLogin: true }), claude: scriptedProvider('claude'), 'gia-lap': scriptedProvider('gia-lap') };
-  const engine = new Engine({ dataDir: root, deplao, providers, timers: false });
+  const engine = new Engine({ dataDir: root, zagi, providers, timers: false });
   await engine.init();
-  return { root, deplao, providers, engine, done: async () => { await engine.close(); rmDir(root); } };
+  return { root, zagi, providers, engine, done: async () => { await engine.close(); rmDir(root); } };
 }
 
 test('a Deplao turn is answered, recorded with its timeline and counted', async () => {
@@ -91,8 +91,8 @@ test('a limit turns the card to "limit", notifies Deplao once and marks the turn
     await assert.rejects(s.engine.complete('chatgpt', request()), err => err.code === 'AI_LIMIT');
     await flush();
     assert.equal((await s.engine.card('chatgpt')).state, 'limit');
-    assert.equal(s.deplao.notifications.length, 1);
-    assert.match(s.deplao.notifications[0].title, /^ChatGPT: Hết lượt đến/);
+    assert.equal(s.zagi.notifications.length, 1);
+    assert.match(s.zagi.notifications[0].title, /^ChatGPT: Hết lượt đến/);
     const recs = s.engine.requests.read(dayKey(Date.now()));
     assert.ok(recs.every(r => r.fallbackHint === true));
     assert.equal(s.providers.chatgpt.runs.length, 1);
@@ -113,7 +113,7 @@ test('the quota of a plan: the page hears of a change, nobody is notified', asyn
     assert.deepEqual(await heard(), [10], 'nothing new');
     used = 95;
     assert.deepEqual(await heard(), [10, 95]);
-    assert.equal(s.deplao.notifications.length, 0);
+    assert.equal(s.zagi.notifications.length, 0);
   } finally { await s.done(); }
 });
 
@@ -179,7 +179,7 @@ test('Bắt đầu: lists the app\'s own Deplao assistants per connection and cr
     assert.equal(state.done, true);
     const created = await s.engine.createAssistant('claude');
     assert.equal(created.name, 'Claude Code của tôi');
-    assert.deepEqual(s.deplao.calls.at(-1), { operationId: 'createAiAssistant', params: { name: 'Claude Code của tôi', platform: 'plugin', base_url: `plugin://${PLUGIN_ID}/claude`, enabled: true } });
+    assert.deepEqual(s.zagi.calls.at(-1), { operationId: 'createAiAssistant', params: { name: 'Claude Code của tôi', platform: 'plugin', base_url: `plugin://${PLUGIN_ID}/claude`, enabled: true } });
     state = await s.engine.setupState();
     assert.equal(state.connections[1].assistants.length, 1);
   } finally { await s.done(); }

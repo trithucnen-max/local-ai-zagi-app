@@ -3,7 +3,7 @@
  * Pictures, videos and files of a support-group turn, fetched through Zagi with the account that reads the group
  * (Telegram: the owner's own account, so no 20 MB bot limit) into the turn's input folder, where the AI may Read them:
  *  - images: up to 10 per turn;
- *  - videos: frames cut by deplao.media.extractFrames (1 every 2 s, at most 12);
+ *  - videos: frames cut by zagi.media.extractFrames (1 every 2 s, at most 12);
  *  - text-like files (log, txt, json, csv, md, pdf): up to 2 MB each;
  *  - voice / audio: not heard on plan usage, noted as "có tiếng, chưa nghe";
  *  - stickers, GIFs: skipped.
@@ -35,7 +35,7 @@ function safeName(name, fallback) {
  * Downloads what the batched messages carry into `inputDir`. Returns relative names for the prompt and notes.
  * @param {{ deplao: any, accountId: string, threadId: string, messages: any[], inputDir: string, log?: Function }} opts
  */
-async function collectInputs({ deplao, accountId, threadId, messages, inputDir, log }) {
+async function collectInputs({ zagi, accountId, threadId, messages, inputDir, log }) {
   const out = { images: [], frames: [], files: [], notes: [] };
   fs.mkdirSync(inputDir, { recursive: true });
   let n = 0;
@@ -46,7 +46,7 @@ async function collectInputs({ deplao, accountId, threadId, messages, inputDir, 
     if (kind === 'image' && out.images.length >= LIMITS.images) continue;
     let file;
     try {
-      file = await deplao.call('downloadMessageMedia', { accountId, threadId, msgId: String(m.msg_id) });
+      file = await zagi.call('downloadMessageMedia', { accountId, threadId, msgId: String(m.msg_id) });
     } catch (err) {
       out.notes.push(`Không tải được ${kind === 'image' ? 'ảnh' : kind === 'video' ? 'video' : 'file'} của một tin.`);
       if (log) log('warn', 'cskh', 'media download failed', { kind, error: String(err && err.message) });
@@ -69,7 +69,7 @@ async function collectInputs({ deplao, accountId, threadId, messages, inputDir, 
     if (kind === 'image') { out.images.push(path.basename(dest)); continue; }
     // Video: frames through Zagi's ffmpeg (the path is inside this app's data folder, which Zagi allows).
     try {
-      const res = await deplao.media.extractFrames({ path: dest, everySec: 2, max: LIMITS.frames });
+      const res = await zagi.media.extractFrames({ path: dest, everySec: 2, max: LIMITS.frames });
       for (const f of (res && res.frames) || []) {
         if (out.frames.length >= LIMITS.frames) break;
         const target = path.join(inputDir, `${String(n).padStart(2, '0')}-frame-${String(out.frames.length + 1).padStart(2, '0')}.jpg`);

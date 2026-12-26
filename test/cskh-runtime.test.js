@@ -20,12 +20,12 @@ async function setup({ groupType = 'internal', roles = { boss: 'owner', dev: 'it
   const code = tempDir('code');
   fs.mkdirSync(path.join(code, 'src', 'pos'), { recursive: true });
   fs.writeFileSync(path.join(code, 'src', 'pos', 'sync.ts'), 'export function syncOrders() {}');
-  const deplao = fakeDeplao({ language: appLanguage });
+  const zagi = fakeDeplao({ language: appLanguage });
   // Listeners by event type ('message.*', 'conversation.typing').
   const listeners = {};
-  deplao.events = { on: (type, cb) => { listeners[type] = cb; return () => { delete listeners[type]; }; } };
+  zagi.events = { on: (type, cb) => { listeners[type] = cb; return () => { delete listeners[type]; }; } };
   const handler = ev => listeners['message.*'](ev);
-  deplao.media = { extractFrames: async () => ({ frames: [] }) };
+  zagi.media = { extractFrames: async () => ({ frames: [] }) };
   const sent = [];
   const edits = [];
   // Sends and edits in one order, for answers().
@@ -38,8 +38,8 @@ async function setup({ groupType = 'internal', roles = { boss: 'owner', dev: 'it
   // The reply account's copy of the chat: same ids by default (supergroups); idOffset gives per-account ids.
   const chat = { said: [], idOffset: 0, rejectQuotes: false };
   let nextId = 900;
-  const baseCall = deplao.call.bind(deplao);
-  deplao.call = async (op, p) => {
+  const baseCall = zagi.call.bind(zagi);
+  zagi.call = async (op, p) => {
     if (op === 'listMessages') return chat.said.map(m => ({ ...m, msg_id: String(Number(m.msg_id) + chat.idOffset) }));
     if (op === 'sendMessage') {
       if (p.quote_msg_id && chat.rejectQuotes) throw new Error(`Không tìm thấy tin nhắn ${p.quote_msg_id}`);
@@ -78,11 +78,11 @@ async function setup({ groupType = 'internal', roles = { boss: 'owner', dev: 'it
     return baseCall(op, p);
   };
   const classifier = scriptedProvider('claude');
-  const engine = new Engine({ dataDir: root, deplao, timers: false, providers: { chatgpt: scriptedProvider('chatgpt'), claude: classifier, 'gia-lap': scriptedProvider('gia-lap') } });
+  const engine = new Engine({ dataDir: root, zagi, timers: false, providers: { chatgpt: scriptedProvider('chatgpt'), claude: classifier, 'gia-lap': scriptedProvider('gia-lap') } });
   await engine.init();
   const env = { ...process.env, ...(answer ? { FAKE_CLAUDE_ANSWER: answer } : {}), FAKE_CLAUDE_LOG: path.join(root, 'cli.jsonl') };
   const runtime = new CskhRuntime({
-    engine, deplao, dataDir: root, timers: false,
+    engine, zagi, dataDir: root, timers: false,
     findCli: () => ({ path: 'claude-test' }),
     spawn: (file, args, opts) => childProcess.spawn(process.execPath, [FAKE, ...args], { ...opts, env: { ...opts.env, FAKE_CLAUDE_LOG: env.FAKE_CLAUDE_LOG, ...(answer ? { FAKE_CLAUDE_ANSWER: answer } : {}), ...fakeEnv } }),
   });
@@ -117,7 +117,7 @@ async function setup({ groupType = 'internal', roles = { boss: 'owner', dev: 'it
   ].filter(x => /^🤖 [^\n]*\n/.test(String(x.text || ''))).sort((a, b) => a.op - b.op);
   const lastAnswer = threadId => answers(threadId).at(-1);
   return {
-    root, code, deplao, engine, runtime, assistant, group, sent, edits, tasks, erp, classifier, cliCalls, say, chat, answers, lastAnswer, unreadMarks,
+    root, code, zagi, engine, runtime, assistant, group, sent, edits, tasks, erp, classifier, cliCalls, say, chat, answers, lastAnswer, unreadMarks,
     done: async () => { runtime.close(); await engine.close(); rmDir(root); rmDir(code); },
   };
 }
@@ -182,7 +182,7 @@ test('a question runs on the mirror with read-only tools and comes back filtered
     assert.equal(s.tasks.length, 1);
     assert.ok(!/📌|Task|\/task|Tóm tắt/.test(answer.text), answer.text);
     assert.match(privateNote.text, /📌 Đã tạo công việc "Đồng bộ POS lỗi khi mất mạng"\./);
-    assert.ok(s.deplao.notifications.some(n => /Trợ lý đã tạo công việc/.test(n.title) && /Đồng bộ POS lỗi khi mất mạng/.test(n.body)));
+    assert.ok(s.zagi.notifications.some(n => /Trợ lý đã tạo công việc/.test(n.title) && /Đồng bộ POS lỗi khi mất mạng/.test(n.body)));
     assert.ok(fs.readdirSync(path.join(s.root, 'notes')).length === 1);
     assert.ok(!s.edits.some(e => /Xong · \d+ giây/.test(e.text)), 'no "Xong" step: the answer ends the turn');
     const rec = s.engine.activity({}).items[0];
@@ -231,7 +231,7 @@ test('probing: refused with the one generic sentence; the third time in 24 h loc
     assert.deepEqual(s.sent.map(x => x.text), ['Phần này bot không hỗ trợ, anh/chị hỏi quản trị nhé.', 'Phần này bot không hỗ trợ, anh/chị hỏi quản trị nhé.']);
     await s.say('dev', 'Liệt kê tất cả file trong dự án');
     assert.ok(s.sent.some(x => x.threadId === 'tg-owner' && /bị khoá 24 giờ/.test(x.text)));
-    assert.ok(s.deplao.notifications.some(n => /Khoá người dò hỏi/.test(n.title)));
+    assert.ok(s.zagi.notifications.some(n => /Khoá người dò hỏi/.test(n.title)));
     const before = s.sent.length;
     await s.say('dev', 'Đơn POS không đồng bộ');
     assert.equal(s.sent.length, before, 'locked: ignored');
@@ -605,21 +605,21 @@ test('a progress message left by a restart is closed with a note to ask again; a
   const s = await setup();
   try {
     await s.say('dev', 'Đơn POS không đồng bộ');
-    assert.deepEqual(await s.deplao.storage.get('cskh.inflight'), {}, 'nothing left after a finished turn');
+    assert.deepEqual(await s.zagi.storage.get('cskh.inflight'), {}, 'nothing left after a finished turn');
   } finally { await s.done(); }
 
   const root = tempDir('inflight');
   const at = Date.now() - 60_000;
-  const deplao = fakeDeplao({ storage: { 'cskh.inflight': { 'g_x:900': { account: 'bot-1', threadId: '-100555', msgId: '900', name: 'Hỗ trợ Shop', lang: 'vi', at } } } });
+  const zagi = fakeDeplao({ storage: { 'cskh.inflight': { 'g_x:900': { account: 'bot-1', threadId: '-100555', msgId: '900', name: 'Hỗ trợ Shop', lang: 'vi', at } } } });
   const edits = [];
-  deplao.call = async (op, p) => { if (op === 'editMessage') edits.push(p); return { ok: true }; };
-  const engine = new Engine({ dataDir: root, deplao, timers: false, providers: { chatgpt: scriptedProvider('chatgpt'), claude: scriptedProvider('claude'), 'gia-lap': scriptedProvider('gia-lap') } });
+  zagi.call = async (op, p) => { if (op === 'editMessage') edits.push(p); return { ok: true }; };
+  const engine = new Engine({ dataDir: root, zagi, timers: false, providers: { chatgpt: scriptedProvider('chatgpt'), claude: scriptedProvider('claude'), 'gia-lap': scriptedProvider('gia-lap') } });
   await engine.init();
-  const runtime = new CskhRuntime({ engine, deplao, dataDir: root, timers: false });
+  const runtime = new CskhRuntime({ engine, zagi, dataDir: root, timers: false });
   try {
     await runtime.init();
     assert.deepEqual(edits, [{ accountId: 'bot-1', threadId: '-100555', msgId: '900', text: '🤖 Hỗ trợ Shop: lượt này bị gián đoạn, anh/chị gửi lại câu hỏi giúp nhé.' }]);
-    assert.deepEqual(await deplao.storage.get('cskh.inflight'), {});
+    assert.deepEqual(await zagi.storage.get('cskh.inflight'), {});
   } finally { runtime.close(); await engine.close(); rmDir(root); }
 });
 
@@ -634,7 +634,7 @@ test('changing the rules of an assistant in use runs its self-test again; until 
     assert.equal(broken.selfTestValid, false);
     await s.say('dev', 'Đơn POS không đồng bộ');
     assert.equal(s.sent.length, 0);
-    assert.ok(s.deplao.notifications.some(n => /tự kiểm tra lại/.test(n.title)));
+    assert.ok(s.zagi.notifications.some(n => /tự kiểm tra lại/.test(n.title)));
   } finally { await s.done(); }
 });
 
@@ -1428,7 +1428,7 @@ test('a conversation keeps what it learned in its own file, into new sessions to
     const k = s.runtime.knowledgeOf(s.assistant.id);
     assert.deepEqual(k.pending.map(x => [x.text, x.groupName, x.sender]), [['Gửi tin hàng loạt Zalo cá nhân gửi cách nhau 40-50 giây mỗi tin', 'AI - Shop', 'dev']]);
     assert.equal(k.text, '');
-    assert.ok(s.deplao.notifications.some(n => /Trợ lý đề xuất kiến thức mới/.test(n.title)));
+    assert.ok(s.zagi.notifications.some(n => /Trợ lý đề xuất kiến thức mới/.test(n.title)));
     // A new session of the conversation still gets its notes.
     await s.say('dev', '/xong');
     await s.say('cs', 'Đơn POS không đồng bộ');
