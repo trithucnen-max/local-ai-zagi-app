@@ -80,6 +80,7 @@ function normalizeAssistant(raw, now = Date.now()) {
   const a = isObj(raw) ? raw : {};
   const limits = isObj(a.limits) ? a.limits : {};
   const task = isObj(a.task) ? a.task : {};
+  const dd = isObj(a.dailyDigest) ? a.dailyDigest : {};
   const folders = (Array.isArray(a.folders) ? a.folders : []).slice(0, 10).map(normalizeFolder);
   return {
     id: /^[a-z0-9-]{1,64}$/.test(a.id || '') ? a.id : slug(a.name),
@@ -96,12 +97,18 @@ function normalizeAssistant(raw, now = Date.now()) {
     bannedWords: Array.isArray(a.bannedWords) ? a.bannedWords.map(w => str(w, 100)).filter(Boolean).slice(0, 100) : [],
     maskPersonalData: a.maskPersonalData !== false,
     webSearch: a.webSearch === true,
+    allowSendImages: a.allowSendImages === true,
+    maxImagesPerTurn: int(a.maxImagesPerTurn, 1, 10, 4),
     limits: {
       turnsPerDay: int(limits.turnsPerDay, 1, 1000, 30),
       stepsPerTurn: int(limits.stepsPerTurn, 3, 200, 25),
       minutesPerTurn: int(limits.minutesPerTurn, 1, 15, 4),
     },
     task: { erpProjectId: str(task.erpProjectId, 64), notesDir: str(task.notesDir, 1000) },
+    dailyDigest: {
+      enabled: dd.enabled === true,
+      time: /^\d{2}:\d{2}$/.test(dd.time || '') ? dd.time : '21:00',
+    },
     paused: a.paused === true,
     selfTest: isObj(a.selfTest) ? a.selfTest : null,
     createdAt: Number(a.createdAt) || now,
@@ -116,6 +123,7 @@ function configHash(a) {
     folders: (a.folders || []).map(f => ({ s: f.shortName, m: [...f.modules].sort(), e: f.exclude })),
     banned: [...(a.bannedWords || [])].sort(),
     exclude: a.exclude,
+    ...(a.allowSendImages ? { allowSendImages: true } : {}),
   };
   return crypto.createHash('sha256').update(JSON.stringify(parts)).digest('hex').slice(0, 16);
 }
@@ -194,6 +202,7 @@ function normalizeGroup(raw) {
     // Customer groups never get "Chi tiết" and default to typing only.
     progress: PROGRESS.includes(g.progress) ? (groupType === 'customer' && g.progress === 'detailed' ? 'off' : g.progress) : (groupType === 'customer' ? 'off' : 'short'),
     approval: groupType === 'customer' ? true : g.approval === true,
+    smartSkip: g.smartSkip !== false,
     language: GROUP_LANGUAGES.includes(g.language) ? g.language : '',
     paused: g.paused === true,
   };

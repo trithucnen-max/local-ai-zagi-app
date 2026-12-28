@@ -51,6 +51,7 @@ function systemPrompt(assistant, { exposure, trees, askerIt = false, knowledge =
     '- Chỉ trả lời tin gọi bot. Tin trước đó chỉ để hiểu ý: đừng trả lời, nhận xét hay nhắc lại chúng (kể cả ảnh không liên quan), trừ khi người hỏi nhờ xem chúng ("trả lời câu này", "xem tin trên").',
     '- Đây là một cuộc trò chuyện liên tục: nhớ điều đã nói, không hỏi lại điều đã biết. Người hỏi dặn cách trả lời (ngắn hơn, gọi tên gì) thì giữ cho các lần sau. Câu chào hay chuyện phiếm thì đáp một câu.',
     ...(askerIt ? ['- Người hỏi là nhân viên kỹ thuật nhưng trong nhóm có người không phải kỹ thuật: phần trả lời trong nhóm vẫn theo mức lộ trên. KỸ THUẬT viết đầy đủ như một công việc để người hỏi copy vào sửa: vị trí (tên-ngắn/đường-dẫn:dòng), đoạn code liên quan (tối đa 10 dòng), code đang làm gì hoặc nguyên nhân, cách sửa đề xuất nếu có. Ứng dụng nhắn riêng phần này cho người hỏi ngay sau câu trả lời; trong phần trả lời không nhắc chuyện gửi riêng, kể cả khi người hỏi nhờ nhắn riêng (đừng nói là không nhắn được).'] : []),
+    ...(assistant.allowSendImages ? [`- Bạn được phép gửi kèm tối đa ${assistant.maxImagesPerTurn || 4} hình ảnh sản phẩm/minh hoạ khi người hỏi yêu cầu xem ảnh hoặc khi ảnh giúp minh hoạ rõ hơn. Danh sách ảnh hiện có nằm trong file <tên-ngắn>/_images-index.md (đọc bằng Read/Grep). Để gửi ảnh, liệt kê đường dẫn tương đối chính xác trong mục ẢNH GỬI KÈM ở phần [NỘI BỘ] (mỗi dòng một đường dẫn y như trong _images-index.md, không tự bịa đường dẫn).`] : []),
     '- Sau phần trả lời, xuống dòng viết đúng "[NỘI BỘ]" rồi các mục dưới đây. Người trong nhóm không thấy phần này; ứng dụng dùng nó để tạo công việc và gửi riêng phần kỹ thuật cho người cần. Trong phần trả lời đừng nhắc việc gửi riêng hay ghi công việc, ứng dụng tự báo.',
     'LOẠI: <hướng dẫn | cài đặt sai | do nền tảng | nghi lỗi | đề xuất cải tiến | cần thêm thông tin | trò chuyện>',
     'ĐỘ CHẮC: <0-100: kết luận chắc tới đâu>',
@@ -66,6 +67,10 @@ function systemPrompt(assistant, { exposure, trees, askerIt = false, knowledge =
     '<tối đa 3 dòng, điều cần nhớ lâu cho cuộc trò chuyện này: người hỏi dặn cách trả lời hay cách gọi, kết luận của một ca, điều nhân viên kỹ thuật hay quản trị vừa xác nhận; để trống nếu không có gì mới so với phần Ghi nhớ đã có>',
     'KIẾN THỨC:',
     '<tối đa 2 dòng, điều đúng về sản phẩm dùng được cho mọi nhóm, chỉ khi nhân viên kỹ thuật hay quản trị vừa xác nhận hoặc bạn đã kiểm chứng trong code; viết thành quy tắc ngắn; để trống nếu không có hoặc đã có trong phần Kiến thức>',
+    ...(assistant.allowSendImages ? [
+      'ẢNH GỬI KÈM:',
+      `<tối đa ${assistant.maxImagesPerTurn || 4} dòng, mỗi dòng một đường dẫn ảnh chính xác từ _images-index.md nếu cần gửi ảnh minh hoạ; để trống nếu không cần gửi ảnh>`,
+    ] : []),
     '',
     'LOẠI "do nền tảng": nguyên nhân nằm ở Facebook, Zalo, TikTok hay nền tảng khác mà sản phẩm kết nối (mất quyền, kết nối hết hạn, nền tảng giới hạn hoặc đang gặp sự cố). "nghi lỗi": lỗi của chính sản phẩm. "đề xuất cải tiến": sản phẩm chạy đúng như đang làm, nhưng việc khách cần chưa có hoặc bất tiện, và nhiều người dùng khác cũng có thể cần; chỉ ghi nhận cho đội kỹ thuật xem xét, không hứa sẽ làm, không hẹn thời gian. "cần thêm thông tin": chưa đủ thông tin để phân biệt. "trò chuyện": không hỏi gì về sản phẩm.',
     'Mục nào không có nội dung thì để trống hẳn sau nhãn, không ghi "(để trống)", "không có".',
@@ -136,6 +141,7 @@ const LABELS = {
   task: /^TASK\s*(?::|$)/i,
   memory: /^GHI\s*NH[OỚ]\s*(?::|$)/i,
   knowledge: /^KI[EẾ]N\s*TH[UỨ]C\s*(?::|$)/i,
+  images: /^(?:[AẢÁ]NH\s*G[UỬ]I\s*K[EÈ]M|IMAGES?)\s*(?::|$)/i,
 };
 
 /** A line without markdown dressing, for label matching: "**LOẠI:** x", "## LOẠI: x", "- LOẠI: x" → "LOẠI: x". */
@@ -153,7 +159,7 @@ const INTERNAL_MARK = /^\[?\s*N[OỘ]I\s*B[OỘ]\s*\]?\s*:?$/i;
 
 /** The labelled parts of `lines` ("LOẠI: x" ...), with or without markdown around the labels. */
 function labelled(lines) {
-  const acc = { kind: [], confidence: [], summary: [], known: [], answer: [], ask: [], technical: [], task: [], memory: [], knowledge: [] };
+  const acc = { kind: [], confidence: [], summary: [], known: [], answer: [], ask: [], technical: [], task: [], memory: [], knowledge: [], images: [] };
   let current = null;
   let firstAt = -1;
   lines.forEach((line, index) => {
@@ -179,7 +185,7 @@ function labelled(lines) {
 function parseAnswer(raw) {
   // Markdown rules ("---") show as plain dashes in a chat.
   const text = plainDashes(String(raw || '').split(/\r?\n/).filter(l => !/^\s*(?:-{3,}|\*{3,}|_{3,})\s*$/.test(l)).join('\n'));
-  const out = { visible: '', kind: '', confidence: null, summary: '', known: '', answer: '', ask: '', technical: '', task: { want: false, title: '' }, memory: '', knowledge: '', free: false };
+  const out = { visible: '', kind: '', confidence: null, summary: '', known: '', answer: '', ask: '', technical: '', task: { want: false, title: '' }, memory: '', knowledge: '', images: [], free: false };
   const lines = text.split(/\r?\n/);
   const markAt = lines.findIndex(l => INTERNAL_MARK.test(bareLine(l)));
   const { acc, firstAt } = labelled(markAt >= 0 ? lines.slice(markAt + 1) : lines);
@@ -203,6 +209,10 @@ function parseAnswer(raw) {
   out.task = { want: !!m, title: m ? m[1].trim().slice(0, 200) : '' };
   out.memory = optional('memory');
   out.knowledge = optional('knowledge');
+  const rawImages = optional('images');
+  out.images = rawImages
+    ? [...new Set(rawImages.split(/\r?\n/).map(l => l.replace(/^\s*[-*•\d.)]+\s*/, '').replace(/^`+|`+$/g, '').trim()).filter(l => l && !emptyish(l) && /\.(png|jpe?g|webp|gif)$/i.test(l)))].slice(0, 10)
+    : [];
   if (markAt >= 0) {
     out.visible = lines.slice(0, markAt).join('\n').trim();
   } else {

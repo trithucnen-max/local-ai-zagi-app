@@ -217,6 +217,16 @@ const commands = {
   deleteAssistant: (engine, p) => engine.cskh.deleteAssistant(text(p.id, 64, t('Mã trợ lý không hợp lệ'))),
   selfTest: (engine, p) => engine.cskh.selfTest(text(p.id, 64, t('Mã trợ lý không hợp lệ'))),
   previewAssistant: (engine, p) => engine.cskh.previewAssistant(text(p.id, 64, t('Mã trợ lý không hợp lệ'))),
+  runDailyDigest: (engine, p) => engine.cskh.runDailyDigest(text(p.id, 64, t('Mã trợ lý không hợp lệ'))),
+  erpProjects: async (_engine, _p, ctx) => {
+    try {
+      const res = await ctx.zagi.call('listErpProjects', { archived: false });
+      const list = Array.isArray(res) ? res : (res && Array.isArray(res.data) ? res.data : (res && Array.isArray(res.projects) ? res.projects : []));
+      return { projects: list.filter(x => x && x.id).map(x => ({ id: String(x.id), name: String(x.name || x.id), color: String(x.color || '') })) };
+    } catch {
+      return { projects: [] };
+    }
+  },
   saveGroup: (engine, p) => engine.cskh.saveGroup(isObject(p.group)),
   saveGroups: (engine, p) => {
     if (!Array.isArray(p.groups)) throw new CommandError(t('Dữ liệu không hợp lệ'));

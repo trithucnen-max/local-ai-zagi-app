@@ -285,9 +285,42 @@
               K.field(T('Số bước tra cứu mỗi lượt'), num('stepsPerTurn', 3, 200)),
               K.field(T('Phút mỗi lượt'), num('minutesPerTurn', 1, 15, T('phút'))))),
           section(T('Công việc'),
-            K.field(T('Dự án nhận công việc (mã dự án ERP)'), text(draft.task, 'erpProjectId')),
+            (() => {
+              const projBox = h('div', {}, K.field(T('Dự án nhận công việc (ERP)'), text(draft.task, 'erpProjectId')));
+              call('erpProjects').then(({ projects }) => {
+                if (!projects || !projects.length) return;
+                const optsList = [{ value: '', label: T('— Không gắn dự án —') }, ...projects.map(p => ({ value: p.id, label: p.name }))];
+                if (draft.task.erpProjectId && !projects.some(p => p.id === draft.task.erpProjectId)) {
+                  optsList.push({ value: draft.task.erpProjectId, label: draft.task.erpProjectId });
+                }
+                put(projBox, K.field(T('Dự án nhận công việc (ERP)'), K.select({
+                  options: optsList,
+                  value: draft.task.erpProjectId || '',
+                  onChange: v => { draft.task.erpProjectId = v; },
+                })));
+              }).catch(() => {});
+              return projBox;
+            })(),
             block(T('Thư mục ghi chú công việc'), h('div', { class: 'cx-pick' }, h('div', { class: 'cx-grow' }, notes),
               K.button({ label: T('Chọn'), onClick: async () => { const p = await pickFolder(T('Thư mục ghi chú công việc')); if (p) { draft.task.notesDir = p; (notes.ctl || notes).value = p; } } })))),
+          section(T('Hình ảnh & Tổng kết cuối ngày'),
+            h('div', { class: 'cx-checks' },
+              check(T('Cho phép gửi kèm hình ảnh từ thư mục dự án (chỉ lập chỉ mục, tối đa 4 ảnh/lượt)'), 'allowSendImages')),
+            (() => {
+              draft.dailyDigest = draft.dailyDigest || { enabled: false, time: '21:00' };
+              const timeIn = K.input({ value: draft.dailyDigest.time || '21:00', placeholder: '21:00', mono: true, onInput: v => { draft.dailyDigest.time = v.trim(); } });
+              return h('div', { class: 'cx-row', style: { alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' } },
+                K.checkbox({ label: T('Tự động gửi tổng kết cuối ngày'), checked: !!draft.dailyDigest.enabled, onChange: v => { draft.dailyDigest.enabled = v; } }),
+                h('div', { style: { width: '90px' } }, timeIn),
+                draft.id ? K.button({
+                  label: T('Gửi thử tổng kết ngay'), size: 'sm',
+                  onClick: async () => {
+                    await saveDraft();
+                    const r = await call('runDailyDigest', { id: draft.id });
+                    toast(r.sent ? T('Đã gửi tổng kết cuối ngày ({{n}} nội dung, {{m}} việc mở)', { n: r.cases, m: r.tasks }) : T('Chưa có hội thoại gắn để tổng kết'), r.sent ? 'success' : 'info');
+                  },
+                }) : null);
+            })()),
           section(T('Tuỳ chọn'),
             h('div', { class: 'cx-checks' },
               check(T('Che số điện thoại, email trước khi gửi cho AI'), 'maskPersonalData', true),
@@ -804,7 +837,9 @@
           K.field(T('Ngôn ngữ tin của bot'), K.select({ options: opts(LANGUAGES), value: draft.language || '', onChange: v => { draft.language = v; } }),
             { hint: T('Cho tin tiến trình, lời từ chối và trả lời lệnh. Câu trả lời của AI theo hướng dẫn của trợ lý.') })),
         membersBox,
-        h('div', { class: 'cx-checks' }, K.checkbox({ label: T('Tạm dừng hội thoại này'), checked: !!draft.paused, onChange: v => { draft.paused = v; } })));
+        h('div', { class: 'cx-checks' },
+          K.checkbox({ label: T('Bỏ qua tin xã giao ngắn / sticker khi tự trả lời (Smart Skip)'), checked: draft.smartSkip !== false, onChange: v => { draft.smartSkip = v; } }),
+          K.checkbox({ label: T('Tạm dừng hội thoại này'), checked: !!draft.paused, onChange: v => { draft.paused = v; } })));
 
       panel = openEditor({
         title: g ? T('Sửa hội thoại gắn') : T('Gắn hội thoại'), main: form,

@@ -23,7 +23,7 @@ const format = require('./format');
 const taskdoc = require('./taskdoc');
 const memory = require('./memory');
 const { collectInputs, kindOf, safeName } = require('./media');
-const { syncMirror, treeSummary, mirrorRoot } = require('./mirror');
+const { syncMirror, treeSummary, mirrorRoot, resolveAssistantImage } = require('./mirror');
 const { runClaudeAgent, AgentInbox } = require('./agent');
 const { runSelfTest } = require('./selftest');
 const { findClaude } = require('../claude/cli');
@@ -116,6 +116,27 @@ function sessionFits(sessionId, connection) {
   return READS_FOLDERS.has(connection) && !!conversationOf(sessionId) === (connection === 'antigravity');
 }
 
+const SHORT_ACK_RE = /^(?:da|vang|vang a|da vang|da a|ok|oke|okie|oki|okay|uh|u|um|uhm|hm|hmm|cam on|cam on a|cam on ban|cam on em|cam on anh|cam on chi|da cam on|thanks|thank you|tks|ty|roi|da roi|duoc|duoc a|ok em|ok anh|ok chi|ok ban|em ghi nhan|em ghi nhan a|da ghi nhan|ghi nhan|haha|hihi|hehe|kkk|huhu|toet|tuyet|hay qua|chuan|dung roi)$/;
+const EMOJI_OR_PUNCT_RE = /^[\p{Emoji}\p{Extended_Pictographic}\s.,!…~+_=()\-:;'"❤❤️👍👌🙏😂🤣😊😍🥰👏🔥💯✨]+$/u;
+
+/**
+ * Smart Skip filter for trigger="all" mode: returns true for single stickers, emoji-only reactions, or short
+ * acknowledgement messages ("Dạ", "Ok", "Vâng ạ", "Cảm ơn"...) that contain no question or media attachment.
+ */
+function isLowValueMessage(m) {
+  if (!m) return true;
+  const type = String(m.msg_type || 'text').toLowerCase();
+  const text = String(m.text || '').trim();
+  if (type === 'sticker' || (text === '[sticker]' && type !== 'photo' && type !== 'video' && type !== 'file')) return true;
+  if (type !== 'text') return false;
+  if (!text) return true;
+  if (text.includes('?') || text.length > 32) return false;
+  if (EMOJI_OR_PUNCT_RE.test(text)) return true;
+  const norm = gates.strip(text).replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!norm) return true;
+  return SHORT_ACK_RE.test(norm);
+}
+
 class CskhRuntime {
   /**
    * @param {{ engine: any, deplao: any, dataDir: string, now?: () => number, spawn?: Function, findCli?: Function, timers?: boolean,
@@ -167,8 +188,10 @@ class CskhRuntime {
     // The session of each conversation: "<group>" → { sessionId, at, turns, askedAt }.
     this.convSessions = await get('cskh.convSessions', {});
     this.knowledgePending = await get('cskh.knowledgePending', []);
+    this.digestSent = await get('cskh.digestSent', {});
     await this.closeInterrupted();
     if (this.groups.length && this.zagi.events && typeof this.zagi.events.on === 'function') this.subscribe();
+    if (this.useTimers) this.startDigestTimer();
   }
 
   subscribe() {
@@ -192,6 +215,7 @@ class CskhRuntime {
   close() {
     if (this.unsubscribe) { try { this.unsubscribe(); } catch { /* gone */ } }
     this.unsubscribe = null;
+    if (this.digestTimer) { clearInterval(this.digestTimer); this.digestTimer = null; }
     for (const b of this.batches.values()) clearTimeout(b.timer);
     this.batches.clear();
   }
@@ -207,9 +231,13 @@ class CskhRuntime {
     const next = model.normalizeAssistant({ ...(existing || {}), ...(input || {}), updatedAt: this.now(), createdAt: existing ? existing.createdAt : this.now() });
     if (!existing && this.assistants.some(a => a.id === next.id)) next.id = `${next.id}-${crypto.randomBytes(2).toString('hex')}`;
     model.validateAssistant(next, this.assistants.filter(a => a.id !== next.id));
+    const oldHash = existing ? model.configHash(existing) : null;
+    const newHash = model.configHash(next);
     this.assistants = [...this.assistants.filter(a => a.id !== next.id), next];
     await this.save('assistants', this.assistants);
     this.log('info', t('Đã lưu trợ lý {{name}}', { name: next.name }));
+    // When rules, folders or image sending changed, drop active conversation sessions so the next turn loads the new config.
+    if (oldHash && oldHash !== newHash) await this.resetSessionsForAssistant(next.id);
     // Groups only use an assistant whose self-test passed for its current rules and modules: when a change in use
     // invalidates it, the self-test runs again right away (it is quick and needs no AI).
     if (existing && model.selfTestValid(existing) && !model.selfTestValid(next) && this.groups.some(g => g.assistantId === next.id)) {
@@ -393,6 +421,8 @@ class CskhRuntime {
     // When the bot answers as the owner's own account, the owner also just chats in the group: only messages that call
     // the bot (a command, its name, a reply to it) are questions, whatever the trigger.
     if (m.is_self && sameAccount && !addressed && !this.running.has(probeKey)) return;
+    // Smart Skip in "all" mode: ignore single stickers and short acknowledgement messages ("Dạ", "Ok", "Vâng ạ"...).
+    if (binding.trigger === 'all' && binding.smartSkip !== false && !addressed && !m.is_self && !this.running.has(probeKey) && isLowValueMessage(m)) return;
 
     if (cmd) {
       await this.command(cmd[1].toLowerCase(), (cmd[2] || '').trim(), { binding, assistant, role, m });
@@ -614,7 +644,8 @@ class CskhRuntime {
     const runKey = `${binding.id}:${senderId}`;
     // One session per conversation: every turn of the chat goes on with what was said, one turn at a time.
     return this.inConversation(binding.id, async () => {
-      const session = this.sessionFor(binding, resume, assistant.connection);
+      const currentHash = model.configHash(assistant);
+      const session = this.sessionFor(binding, resume, assistant.connection, currentHash);
       const conv = this.convSessions[binding.id];
       // What was said before, as context: a session that goes on only gets what came after its last question.
       const since = session && conv && conv.sessionId === session ? Number(conv.askedAt) || 0 : 0;
@@ -630,25 +661,44 @@ class CskhRuntime {
     });
   }
 
+  /** Clears saved sessions for every group bound to `assistantId` so config changes take effect on the very next turn. */
+  async resetSessionsForAssistant(assistantId) {
+    const groupIds = new Set(this.groups.filter(g => g.assistantId === assistantId).map(g => g.id));
+    if (!groupIds.size) return;
+    let changedConv = false;
+    for (const gid of groupIds) {
+      if (this.convSessions[gid]) {
+        const prev = this.convSessions[gid];
+        const closed = [...(prev.closed || []), ...(prev.sessionId ? [prev.sessionId] : [])].slice(-CONV_CLOSED_KEEP);
+        this.convSessions[gid] = { sessionId: null, at: 0, turns: 0, askedAt: 0, configHash: '', closed };
+        changedConv = true;
+      }
+    }
+    if (changedConv) await this.save('cskh.convSessions', this.convSessions);
+  }
+
   /**
-   * The conversation's session while it is fresh (not idle for CONV_IDLE_MS, fewer than CONV_TURNS turns) and of this
-   * connection, else null.
+   * The conversation's session while it is fresh (not idle for CONV_IDLE_MS, fewer than CONV_TURNS turns), of this
+   * connection, and matching the assistant's current configHash, else null.
    */
-  conversationSession(binding, connection) {
+  conversationSession(binding, connection, currentHash = '') {
     const conv = this.convSessions[binding.id];
     if (!conv || !conv.sessionId || !sessionFits(conv.sessionId, connection)) return null;
+    if (currentHash && conv.configHash && conv.configHash !== currentHash) return null;
     if (this.now() - (Number(conv.at) || 0) >= CONV_IDLE_MS || (Number(conv.turns) || 0) >= CONV_TURNS) return null;
     return conv.sessionId;
   }
 
   /**
    * The session a turn goes on with: the conversation's while it is fresh; else the one the message continues (a reply to
-   * an answer, the same case a moment later), unless the conversation has left that one behind (stale, closed, replaced).
+   * an answer, the same case a moment later), unless the conversation has left that one behind (stale, closed, replaced,
+   * or assistant configHash changed).
    */
-  sessionFor(binding, resume, connection) {
-    const fresh = this.conversationSession(binding, connection);
+  sessionFor(binding, resume, connection, currentHash = '') {
+    const fresh = this.conversationSession(binding, connection, currentHash);
     if (fresh || !resume || !sessionFits(resume, connection)) return fresh || null;
     const conv = this.convSessions[binding.id];
+    if (conv && currentHash && conv.configHash && conv.configHash !== currentHash) return null;
     return conv && (conv.sessionId === resume || (conv.closed || []).includes(resume)) ? null : resume;
   }
 
@@ -743,11 +793,23 @@ class CskhRuntime {
       }
     }
     const seconds = Math.round((this.now() - started) / 1000);
+    // Optional verified project images requested by the AI (when allowSendImages is enabled on the assistant).
+    const attachments = !binding.approval && assistant.allowSendImages && parsed.images && parsed.images.length
+      ? await this.uploadReplyImages(assistant, parsed.images)
+      : [];
     // The progress message becomes the answer (one message, as a person would write); waiting for approval it says done.
     let sent = [];
-    if (progress && !binding.approval && progress.posted()) sent = await progress.become(reply.text);
-    else if (progress) await progress.finish(tIn(L, 'Xong · {{s}} giây', { s: seconds }));
-    this.last[probeKey] = { question: asked, parsed, sessionId: outcome.sessionId, filesRead, at: this.now(), caseId: kaseId, limited, answer: told };
+    if (progress && !binding.approval && progress.posted()) {
+      sent = await progress.become(reply.text);
+      if (attachments.length) {
+        const mediaIds = await this.reply(binding, first, '', attachments);
+        sent = [...sent, ...mediaIds];
+      }
+    } else if (progress) {
+      await progress.finish(tIn(L, 'Xong · {{s}} giây', { s: seconds }));
+    }
+    const cfgHash = model.configHash(assistant);
+    this.last[probeKey] = { question: asked, parsed, sessionId: outcome.sessionId, filesRead, at: this.now(), caseId: kaseId, limited, answer: told, configHash: cfgHash };
     await this.save('cskh.last', this.last);
     if (outcome.sessionId) {
       // The conversation goes on from here; its next turn gets the messages after this question as context.
@@ -755,7 +817,7 @@ class CskhRuntime {
       const same = prev.sessionId === outcome.sessionId;
       const askedAt = Math.max(0, ...messages.map(m => Number(m.timestamp) || 0));
       const closed = [...(prev.closed || []), ...(prev.sessionId && !same ? [prev.sessionId] : [])].slice(-CONV_CLOSED_KEEP);
-      this.convSessions[binding.id] = { sessionId: outcome.sessionId, at: this.now(), turns: same ? (Number(prev.turns) || 0) + 1 : 1, askedAt: askedAt || started, closed };
+      this.convSessions[binding.id] = { sessionId: outcome.sessionId, at: this.now(), turns: same ? (Number(prev.turns) || 0) + 1 : 1, askedAt: askedAt || started, configHash: cfgHash, closed };
       await this.save('cskh.convSessions', this.convSessions);
     }
     // What this turn taught the conversation and the assistant; a failure here never costs the answer.
@@ -770,9 +832,9 @@ class CskhRuntime {
       await this.save('cskh.approvals', this.approvals);
       this.engine.notify(t('Có câu trả lời chờ duyệt'), t('Nhóm {{name}}', { name: binding.name }), 'info');
     } else {
-      if (!sent.length) sent = await this.reply(binding, first, reply.text);
+      if (!sent.length) sent = await this.reply(binding, first, reply.text, attachments);
       if (sent.length) await this.markAnswered(binding);
-      for (const id of sent) this.sessions[`${binding.id}:${id}`] = { sessionId: outcome.sessionId, at: this.now(), senderId, caseId: kaseId };
+      for (const id of sent) this.sessions[`${binding.id}:${id}`] = { sessionId: outcome.sessionId, at: this.now(), senderId, caseId: kaseId, configHash: cfgHash };
       this.pruneSessions();
       await this.save('cskh.sessions', this.sessions);
     }
@@ -1365,18 +1427,45 @@ class CskhRuntime {
     return found;
   }
 
+  /** Uploads up to maxImagesPerTurn verified images from an assistant's allowed folders via Zagi media.upload. */
+  async uploadReplyImages(assistant, relPaths) {
+    const cap = Math.min(10, Math.max(1, Number(assistant.maxImagesPerTurn) || 4));
+    const uploader = this.zagi && this.zagi.media && typeof this.zagi.media.upload === 'function'
+      ? (name, buf, mime) => this.zagi.media.upload(name, buf, mime)
+      : null;
+    if (!uploader) return [];
+    const uploaded = [];
+    for (const rel of (relPaths || []).slice(0, cap)) {
+      const info = resolveAssistantImage(assistant, rel);
+      if (!info) continue;
+      try {
+        const buf = fs.readFileSync(info.absPath);
+        const rec = await uploader(info.name, buf, info.mime);
+        if (rec && rec.upload_id) uploaded.push({ upload_id: rec.upload_id });
+      } catch (err) {
+        this.log('warn', t('Không tải được ảnh gửi kèm'), { rel, error: String(err && err.message) });
+      }
+    }
+    return uploaded;
+  }
+
   /** Posts in the group under the reply account, as a reply to `m`; returns the ids of the messages sent. */
-  async reply(binding, m, text) {
-    if (!text) return [];
+  async reply(binding, m, text, attachments = []) {
+    if (!text && !(attachments && attachments.length)) return [];
     const ids = [];
     let quote = (await this.quoteIdFor(binding, m)) || undefined;
-    for (const part of format.splitMessage(text)) {
+    const parts = text ? format.splitMessage(text) : [''];
+    for (let i = 0; i < parts.length; i++) {
+      const part = parts[i];
+      const batchAtt = i === 0 && attachments && attachments.length ? attachments : [];
       const send = q => this.zagi.call('sendMessage', {
-        accountId: binding.replyAccountId || binding.accountId, threadId: binding.threadId, text: part,
+        accountId: binding.replyAccountId || binding.accountId, threadId: binding.threadId,
+        ...(part ? { text: part } : {}),
+        ...(batchAtt.length ? { attachments: batchAtt } : {}),
         ...(q ? { quote_msg_id: q } : {}), ...(binding.topicId ? { topic_id: binding.topicId } : {}),
       });
       // Known before it is sent: Zagi may report the message before sendMessage returns its id.
-      this.markOwn(binding, { text: part });
+      if (part) this.markOwn(binding, { text: part });
       try {
         let res;
         try {
@@ -1773,6 +1862,81 @@ class CskhRuntime {
     }
     return out;
   }
+
+  // ── Daily Digest (Tổng kết cuối ngày) ─────────────────────────────────────
+
+  startDigestTimer() {
+    if (this.digestTimer) return;
+    this.digestTimer = setInterval(() => {
+      this.checkDailyDigests().catch(err => this.log('warn', t('Lỗi kiểm tra tổng kết cuối ngày'), { error: String(err && err.message) }));
+    }, 60_000);
+    if (this.digestTimer.unref) this.digestTimer.unref();
+  }
+
+  async checkDailyDigests() {
+    const now = new Date(this.now());
+    const today = dayKey(this.now());
+    const hhmm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+    for (const a of this.assistants || []) {
+      if (a.paused || !a.dailyDigest || !a.dailyDigest.enabled) continue;
+      if (this.digestSent[a.id] === today) continue;
+      if (hhmm < (a.dailyDigest.time || '21:00')) continue;
+      this.digestSent[a.id] = today;
+      await this.save('cskh.digestSent', this.digestSent);
+      await this.runDailyDigest(a.id);
+    }
+  }
+
+  /** Builds and sends a concise daily summary of conversations & open ERP tasks to the owner. */
+  async runDailyDigest(assistantId) {
+    const assistant = this.assistants.find(a => a.id === assistantId);
+    if (!assistant) throw new model.ModelError(t('Không có trợ lý này'));
+    const bindings = this.groups.filter(g => g.assistantId === assistant.id && !g.paused);
+    if (!bindings.length) return { sent: false, reason: 'no_groups' };
+    const today = dayKey(this.now());
+    const todayStart = new Date(`${today}T00:00:00`).getTime();
+    const bindingIds = new Set(bindings.map(b => b.id));
+    const groupById = new Map(bindings.map(b => [b.id, b]));
+    const todayCases = Object.values(this.cases || {})
+      .filter(c => c && bindingIds.has(c.groupId) && (Number(c.updatedAt) || Number(c.startedAt) || 0) >= todayStart)
+      .sort((a, b) => (Number(a.startedAt) || 0) - (Number(b.startedAt) || 0));
+
+    let openTasks = [];
+    try {
+      const params = assistant.task && assistant.task.erpProjectId ? { project_id: assistant.task.erpProjectId } : {};
+      const res = await this.zagi.call('listErpTasks', params);
+      const list = Array.isArray(res) ? res : (res && Array.isArray(res.data) ? res.data : []);
+      openTasks = list.filter(x => x && !['done', 'completed', 'cancelled', 'archived'].includes(String(x.status || '').toLowerCase())).slice(0, 10);
+    } catch { /* erp:read may not be granted yet */ }
+
+    const dateLabel = today.split('-').reverse().join('/');
+    const lines = [
+      `📊 Tổng kết cuối ngày · ${assistant.name} (${dateLabel})`,
+      `• Hội thoại đang theo dõi: ${bindings.length} · Lượt AI hôm nay: ${this.usedToday(assistant.id)}/${assistant.limits.turnsPerDay}`,
+    ];
+    if (todayCases.length) {
+      lines.push('', '💬 Điểm chính trong ngày:');
+      for (const c of todayCases.slice(-12)) {
+        const gName = (groupById.get(c.groupId) || {}).name || c.groupId;
+        const lastTurn = Array.isArray(c.turns) && c.turns.length ? c.turns[c.turns.length - 1] : null;
+        const sum = (lastTurn && lastTurn.summary) || (c.summary) || '';
+        const kind = (lastTurn && lastTurn.kind) || '';
+        if (sum) lines.push(`- [${gName}]${kind ? ` (${kind})` : ''} ${sum}`);
+      }
+    } else {
+      lines.push('', '💬 Hôm nay chưa có lượt trao đổi nào cần lưu ý.');
+    }
+    if (openTasks.length) {
+      lines.push('', `📌 Công việc đang mở (${openTasks.length}):`);
+      for (const tk of openTasks) {
+        lines.push(`- ${tk.title || '(không tiêu đề)'}${tk.status ? ` [${tk.status}]` : ''}`);
+      }
+    }
+    const text = lines.join('\n').trim();
+    await this.privateNote(bindings[0], assistant, text, { title: t('Tổng kết cuối ngày · {{name}}', { name: assistant.name }), body: t('{{n}} nội dung · {{m}} công việc mở', { n: todayCases.length, m: openTasks.length }) });
+    this.log('info', t('Đã gửi tổng kết cuối ngày cho trợ lý {{name}}', { name: assistant.name }), { cases: todayCases.length, tasks: openTasks.length });
+    return { sent: true, cases: todayCases.length, tasks: openTasks.length, text };
+  }
 }
 
 /** A posted text as isOwn() compares it: trimmed, spaces collapsed. */
@@ -1815,4 +1979,4 @@ function summaryOfInputs(inputs) {
   return { images: inputs.images.length, frames: inputs.frames.length, files: inputs.files.length, notes: inputs.notes };
 }
 
-module.exports = { CskhRuntime, COMMAND_RE };
+module.exports = { CskhRuntime, COMMAND_RE, isLowValueMessage };

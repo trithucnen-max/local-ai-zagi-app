@@ -12,6 +12,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const childProcess = require('node:child_process');
+const { extractDocumentText } = require('./docExtract');
 
 const DEFAULT_EXCLUDE_DIRS = [
   'node_modules', 'dist', 'build', 'out', '.git', '.svn', '.hg', '.idea', '.vscode', 'coverage', '.next', '.nuxt', '.cache',
@@ -22,10 +23,17 @@ const SECRET_FILE = [
   /^(secrets?|credentials?|service[-_]?account[^/]*)\.(json|ya?ml|toml|ini|txt)$/i, /^\.(npmrc|netrc|pgpass|htpasswd|git-credentials|dockercfg)$/i,
   /\.(sqlite3?|db|mdb|kdbx)$/i, /^wrangler\.toml$/i, /^\.dev\.vars$/i, /^google-services\.json$/i, /^GoogleService-Info\.plist$/i,
 ];
-const BINARY_EXT = /\.(png|jpe?g|gif|webp|bmp|ico|icns|svgz|mp[34]|m4a|wav|ogg|webm|mov|avi|mkv|zip|gz|tgz|bz2|xz|7z|rar|tar|exe|dll|so|dylib|node|wasm|pdf|docx?|xlsx?|pptx?|ttf|otf|woff2?|eot|bin|dat|class|jar|pyc|lock)$/i;
+const DOC_EXT = /\.(pdf|docx|xlsx)$/i;
+const IMAGE_EXT = /\.(png|jpe?g|webp|gif)$/i;
+const BINARY_EXT = /\.(bmp|ico|icns|svgz|mp[34]|m4a|wav|ogg|webm|mov|avi|mkv|zip|gz|tgz|bz2|xz|7z|rar|tar|exe|dll|so|dylib|node|wasm|doc|xls|pptx?|ttf|otf|woff2?|eot|bin|dat|class|jar|pyc|lock)$/i;
 const MAX_FILE_BYTES = 1024 * 1024;
+const MAX_DOC_BYTES = 20 * 1024 * 1024;
+const MAX_IMAGE_BYTES = 15 * 1024 * 1024;
 const MAX_TOTAL_BYTES = 300 * 1024 * 1024;
 const MAX_FILES = 40_000;
+const MAX_INDEXED_IMAGES = 1000;
+const IMAGE_INDEX_FILE = '_images-index.md';
+const IMAGE_MIME = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif' };
 // Mirror manifest entry recording how the copies were masked.
 const MASK_KEY = '#mask';
 const MASK_SECRETS = 'secrets-1';
@@ -82,7 +90,7 @@ function isTextBuffer(buf) {
   return true;
 }
 
-/** Walks a folder without following symlinks; yields relative file paths. */
+/** Walks a folder without following symlinks; yields { rel, kind } for text, office docs and images. */
 function* walk(dir, base, excludes, state) {
   let entries;
   try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
@@ -94,9 +102,19 @@ function* walk(dir, base, excludes, state) {
       if (DEFAULT_EXCLUDE_DIRS.includes(e.name) || isExcluded(rel, excludes)) continue;
       yield* walk(path.join(dir, e.name), rel, excludes, state);
     } else if (e.isFile()) {
-      if (SECRET_FILE.some(re => re.test(e.name)) || BINARY_EXT.test(e.name) || isExcluded(rel, excludes)) continue;
+      if (SECRET_FILE.some(re => re.test(e.name)) || isExcluded(rel, excludes)) continue;
+      if (IMAGE_EXT.test(e.name)) {
+        yield { rel, kind: 'image' };
+        continue;
+      }
+      if (DOC_EXT.test(e.name)) {
+        state.count++;
+        yield { rel, kind: 'doc' };
+        continue;
+      }
+      if (BINARY_EXT.test(e.name)) continue;
       state.count++;
-      yield rel;
+      yield { rel, kind: 'text' };
     }
   }
 }
@@ -124,7 +142,7 @@ function syncMirror(dataDir, assistant) {
   const maskMode = assistant.maskPersonalData === false ? MASK_SECRETS : MASK_PERSONAL;
   const fresh = !old[MASK_KEY] || old[MASK_KEY].mode !== maskMode;
   const next = { [MASK_KEY]: { mode: maskMode } };
-  const stats = { copied: 0, removed: 0, files: 0, bytes: 0, skippedLarge: 0, missingFolders: [] };
+  const stats = { copied: 0, removed: 0, files: 0, docs: 0, images: 0, bytes: 0, skippedLarge: 0, missingFolders: [] };
   const shortNames = new Set();
 
   for (const folder of assistant.folders || []) {
@@ -140,11 +158,55 @@ function syncMirror(dataDir, assistant) {
     if (!rootStat || !rootStat.isDirectory()) { stats.missingFolders.push(folder.shortName); continue; }
     const excludes = compileExcludes([...(assistant.exclude || []), ...(folder.exclude || [])]);
     const state = { count: 0 };
+    const folderImages = [];
+    const seenImages = new Set();
     for (const module of folder.modules || []) {
       const mod = safeModule(folder.path, module);
       if (!mod) continue;
-      for (const relInModule of walk(mod.abs, '', excludes, state)) {
-        const relFromRoot = mod.rel ? `${mod.rel}/${relInModule}` : relInModule;
+      for (const item of walk(mod.abs, '', excludes, state)) {
+        const relFromRoot = mod.rel ? `${mod.rel}/${item.rel}` : item.rel;
+        if (item.kind === 'image') {
+          const imgRel = `${folder.shortName}/${relFromRoot}`;
+          if (seenImages.has(imgRel) || folderImages.length >= MAX_INDEXED_IMAGES) continue;
+          const src = path.join(folder.path, relFromRoot);
+          let st;
+          try { st = fs.statSync(src); } catch { continue; }
+          if (st.size <= 0 || st.size > MAX_IMAGE_BYTES) continue;
+          seenImages.add(imgRel);
+          folderImages.push(imgRel);
+          stats.images++;
+          continue;
+        }
+        if (item.kind === 'doc') {
+          const docRel = `${relFromRoot}.md`;
+          const key = `${folder.shortName}/${docRel}`;
+          if (next[key]) continue;
+          const src = path.join(folder.path, relFromRoot);
+          let st;
+          try { st = fs.statSync(src); } catch { continue; }
+          if (st.size > MAX_DOC_BYTES) { stats.skippedLarge++; continue; }
+          const prev = fresh ? null : old[key];
+          const dest = path.join(root, folder.shortName, ...docRel.split('/'));
+          if (prev && prev.mtimeMs === st.mtimeMs && prev.size === st.size && fs.existsSync(dest)) {
+            next[key] = prev;
+            stats.files++;
+            stats.docs++;
+            continue;
+          }
+          const extracted = extractDocumentText(src);
+          if (!extracted) continue;
+          const header = `# [Trích xuất từ ${path.basename(src)}]\n\n`;
+          const masked = maskSecrets(header + extracted);
+          const content = maskMode === MASK_PERSONAL ? maskPersonal(masked) : masked;
+          fs.mkdirSync(path.dirname(dest), { recursive: true });
+          fs.writeFileSync(dest, content);
+          next[key] = { mtimeMs: st.mtimeMs, size: st.size };
+          stats.files++;
+          stats.docs++;
+          stats.bytes += Buffer.byteLength(content, 'utf8');
+          stats.copied++;
+          continue;
+        }
         const key = `${folder.shortName}/${relFromRoot}`;
         if (next[key]) continue;
         const src = path.join(folder.path, relFromRoot);
@@ -166,6 +228,20 @@ function syncMirror(dataDir, assistant) {
         fs.writeFileSync(dest, maskMode === MASK_PERSONAL ? maskPersonal(masked) : masked);
         stats.copied++;
       }
+    }
+    if (folderImages.length) {
+      const idxKey = `${folder.shortName}/${IMAGE_INDEX_FILE}`;
+      const idxDest = path.join(root, folder.shortName, IMAGE_INDEX_FILE);
+      const body = [
+        `# Danh mục hình ảnh có thể gửi kèm (${folderImages.length} ảnh)`,
+        'Chỉ ghi đường dẫn chính xác dưới đây vào mục ẢNH GỬI KÈM khi người hỏi cần xem ảnh.',
+        '',
+        ...folderImages.sort().map(p => `- ${p}`),
+      ].join('\n');
+      fs.mkdirSync(path.dirname(idxDest), { recursive: true });
+      fs.writeFileSync(idxDest, body);
+      next[idxKey] = { mtimeMs: Date.now(), size: Buffer.byteLength(body, 'utf8') };
+      stats.files++;
     }
   }
 
@@ -214,7 +290,50 @@ function listTags(folderPath, run = childProcess.execFileSync) {
   }
 }
 
+/**
+ * Resolves a relative image path ("<shortName>/<relPath>") to a verified file inside an assistant's allowed folders &
+ * modules. Blocks path traversal, symlinks, excluded paths, non-images and oversized files.
+ */
+function resolveAssistantImage(assistant, rawRel) {
+  const norm = String(rawRel || '').trim().replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
+  if (!norm || norm.includes('\0') || norm.split('/').includes('..')) return null;
+  const slash = norm.indexOf('/');
+  if (slash <= 0) return null;
+  const shortName = norm.slice(0, slash);
+  const relFromRoot = norm.slice(slash + 1);
+  if (!relFromRoot || !IMAGE_EXT.test(relFromRoot)) return null;
+  const folder = (assistant && assistant.folders || []).find(f => f.shortName === shortName && f.mode !== 'tag');
+  if (!folder || !folder.path) return null;
+  const excludes = compileExcludes([...(assistant.exclude || []), ...(folder.exclude || [])]);
+  if (isExcluded(relFromRoot, excludes)) return null;
+  // Must fall inside at least one allowed module of this folder.
+  const allowed = (folder.modules || []).some(m => {
+    const mod = safeModule(folder.path, m);
+    if (!mod) return false;
+    if (!mod.rel || mod.rel === '.') return true;
+    return relFromRoot === mod.rel || relFromRoot.startsWith(`${mod.rel}/`);
+  });
+  if (!allowed) return null;
+  const candidate = path.resolve(folder.path, relFromRoot);
+  let realRoot, realFile, lst, st;
+  try {
+    realRoot = fs.realpathSync(folder.path);
+    lst = fs.lstatSync(candidate);
+    if (lst.isSymbolicLink() || !lst.isFile()) return null;
+    realFile = fs.realpathSync(candidate);
+    st = fs.statSync(realFile);
+  } catch {
+    return null;
+  }
+  const rootPrefix = realRoot.endsWith(path.sep) ? realRoot : realRoot + path.sep;
+  if (!realFile.startsWith(rootPrefix)) return null;
+  if (st.size <= 0 || st.size > MAX_IMAGE_BYTES) return null;
+  const ext = path.extname(realFile).toLowerCase();
+  return { absPath: realFile, name: path.basename(realFile), mime: IMAGE_MIME[ext] || 'image/jpeg', size: st.size };
+}
+
 module.exports = {
-  DEFAULT_EXCLUDE_DIRS, SECRET_FILE, maskSecrets, maskPersonal, compileExcludes, isExcluded, safeModule, syncMirror, treeSummary, mirrorRoot, listTags,
-  MAX_FILE_BYTES,
+  DEFAULT_EXCLUDE_DIRS, SECRET_FILE, DOC_EXT, IMAGE_EXT, IMAGE_INDEX_FILE,
+  maskSecrets, maskPersonal, compileExcludes, isExcluded, safeModule, syncMirror, treeSummary, mirrorRoot, listTags, resolveAssistantImage,
+  MAX_FILE_BYTES, MAX_DOC_BYTES, MAX_IMAGE_BYTES,
 };

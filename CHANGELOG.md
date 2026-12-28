@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.4.0] - 2026-12-29
+
+- **Office & PDF indexing in mirror:** Automatically extracts text from `.pdf`, `.docx`, and `.xlsx` files inside allowed project folders into masked `.md` files in the mirror (cached by `mtime` + size).
+- **Project image indexing & sending:** Indexes `.png`, `.jpg`, `.jpeg`, `.webp`, `.gif` files into `_images-index.md` without duplicating image binaries. Per-assistant toggle (`allowSendImages`, max 4 images/turn) with strict `realpath` & allowed-module path validation; uploads via `zagi.media.upload` and attaches to `sendMessage`.
+- **Auto-reset AI session on config change:** Stores `configHash` with conversation sessions and automatically resets stale sessions whenever assistant rules, folders, or image settings change.
+- **ERP project dropdown:** Adds `erp:read` permission and `erpProjects` command so users pick ERP projects by name instead of typing raw UUIDs.
+- **Smart Skip filter:** Skips single stickers, emoji-only reactions, and short acknowledgements ("Dạ", "Ok", "Vâng ạ", "Cảm ơn"...) in `trigger: "all"` mode (configurable per bound conversation).
+- **Daily Digest:** Optional scheduled daily summary (default `21:00`) + manual "Send test digest now" button summarizing the day's conversation items and open ERP tasks to the owner.
+
 ## [0.2.0] - 2026-12-23
 
 - New connection: Google Antigravity, through the user's own `agy` CLI (1.6.0 or newer) and their Google plan (free, AI
