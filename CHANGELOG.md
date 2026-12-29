@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.5.2] - 2026-12-29
+
+- **Dual ERP Task + Calendar sync on `/nhac`:** Scheduling a reminder now creates both a Kanban Task (`createErpTask` in `Cần làm` with `due_date` and project tag) and a linked Calendar Event (`createErpCalendarEvent` in `Lịch`), plus strips trailing `"nay/mai"` in phrases like `"10h tối nay hẹn em Hiền"`.
+
 ## [0.5.1] - 2026-12-29
 
 - **Dynamic `/` slash commands registry (`botCommands`):** Publishes the plugin's full command catalog (`hoi`, `tomtat`, `nhac`, `nho`, `sau`, `task`, `trangthai`, `duan`, `xong`) dynamically via both `zagi-plugin.json` (`contributes.botCommands`) and runtime `plugin_storage['botCommands']`, so Zagi Desktop & Web Online render every new plugin command automatically without hardcoding.

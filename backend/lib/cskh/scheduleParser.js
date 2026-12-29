@@ -121,13 +121,20 @@ function parseReminderInput(raw, nowMs = Date.now()) {
     if (m) { pat.apply(m); break; }
   }
 
-  // 3. Clock time at start of `rest`: "15:00 ...", "15h30 ...", "9h ...", "9 giờ 15 ..."
-  const clockRe = /^(\d{1,2})(?:[:hHgG](\d{1,2})?|\s*gi[oờ](?:\s*(\d{1,2})\s*(?:p|ph[uú]t)?)?)(?:\s*(s[aá]ng|tr[uư]a|chi[eề]u|t[oố]i|[dđ][eê]m))?[\s,:-]+([\s\S]+)$/i;
+  // 3. Clock time at start of `rest`: "15:00 ...", "15h30 ...", "9h ...", "10h tối nay ..."
+  const clockRe = /^(\d{1,2})(?:[:hHgG](\d{1,2})?|\s*gi[oờ](?:\s*(\d{1,2})\s*(?:p|ph[uú]t)?)?)(?:\s*(s[aá]ng|tr[uư]a|chi[eề]u|t[oố]i|[dđ][eê]m)(?:\s+(nay|mai))?)?[\s,:-]+([\s\S]+)$/i;
   const cm = clockRe.exec(rest);
   if (cm) {
     const period = cm[4] ? stripAccents(cm[4]) : dayPeriod;
+    const trailingDay = cm[5] ? stripAccents(cm[5]) : '';
+    if (!explicitDay && trailingDay === 'mai') {
+      targetDate.setDate(targetDate.getDate() + 1);
+      explicitDay = true;
+    } else if (!explicitDay && trailingDay === 'nay') {
+      explicitDay = true;
+    }
     const hm = parseClockToken(cm[1], cm[2] || cm[3] || '0', period);
-    const title = cm[5].trim();
+    const title = cm[6].trim();
     if (!hm || !title) return null;
     const due = new Date(targetDate.getFullYear(), targetDate.getMonth(), targetDate.getDate(), hm.h, hm.m, 0, 0);
     if (!explicitDay && due.getTime() <= nowMs + 15_000) {

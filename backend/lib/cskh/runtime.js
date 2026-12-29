@@ -2111,6 +2111,21 @@ class CskhRuntime {
       }
     }
 
+    let taskSynced = false;
+    let erpTaskId = '';
+    try {
+      const taskRes = await this.zagi.call('createErpTask', {
+        title: cleanTitle,
+        description: `<p>⏰ Nhắc hẹn từ hội thoại <b>${binding.name}</b> (${formatTimeVi(dueAt)})</p>`,
+        priority: 'medium',
+        status: 'todo',
+        due_date: dueAt,
+        ...(assistant && assistant.task && assistant.task.erpProjectId ? { project_id: assistant.task.erpProjectId } : {}),
+      });
+      erpTaskId = String((taskRes && taskRes.id) || '');
+      taskSynced = true;
+    } catch { /* task sync is best-effort */ }
+
     let calendarSynced = false;
     try {
       await this.zagi.call('createErpCalendarEvent', {
@@ -2118,6 +2133,7 @@ class CskhRuntime {
         start_at: dueAt,
         end_at: dueAt + 30 * 60_000,
         description: `${assistant ? assistant.name : 'Zagi Connect AI'} · ${binding.name}`,
+        ...(erpTaskId ? { linked_task_id: erpTaskId } : {}),
       });
       calendarSynced = true;
     } catch { /* calendar sync is best-effort */ }
@@ -2133,6 +2149,8 @@ class CskhRuntime {
       dueAt,
       zaloSynced,
       zaloReminderId,
+      taskSynced,
+      erpTaskId,
       calendarSynced,
       creatorName,
       fired: false,

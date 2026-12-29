@@ -48,6 +48,11 @@ test('parseReminderInput handles Vietnamese relative, clock, tomorrow and explic
   assert.equal(new Date(r6.dueAt).getDate(), 31);
   assert.equal(new Date(r6.dueAt).getHours(), 10);
   assert.equal(new Date(r6.dueAt).getMinutes(), 15);
+
+  const r7 = parseReminderInput('10h tối nay hẹn em Hiền', base);
+  assert.ok(r7);
+  assert.equal(new Date(r7.dueAt).getHours(), 22);
+  assert.equal(r7.title, 'hẹn em Hiền');
 });
 
 test('detectImplicitTask catches actionable requests and ignores plain questions or commands', () => {
@@ -183,6 +188,7 @@ test('/nho, /nhac (Zalo native reminder + ERP calendar sync), /tomtat and implic
     assert.ok(calEv, 'called Zagi ERP createErpCalendarEvent');
     assert.equal(rt.reminders.length, 1);
     assert.equal(rt.reminders[0].zaloSynced, true);
+    assert.equal(rt.reminders[0].taskSynced, true);
 
     // 4. /tomtat summarizes recent messages and posts into chat
     await rt.command('tomtat', '2h', {
