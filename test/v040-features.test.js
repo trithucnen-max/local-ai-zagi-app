@@ -156,3 +156,30 @@ test('conversationSession invalidates session when assistant configHash changes'
   assert.equal(rt.conversationSession(binding, 'antigravity', 'oldhash123456789'), 'agy:11111111-1111-1111-1111-111111111111');
   assert.equal(rt.conversationSession(binding, 'antigravity', 'newhash987654321'), null);
 });
+
+test('lookup.preload({ awaitAll: true }) returns visual descriptions for attached images', async () => {
+  const { startLookup } = require('../backend/lib/cskh/lookup');
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'zagi-v041-'));
+  const mirrorDir = path.join(tmp, 'mirror');
+  const inputDir = path.join(tmp, 'input');
+  fs.mkdirSync(mirrorDir, { recursive: true });
+  fs.mkdirSync(inputDir, { recursive: true });
+  // Realistic JPEG photo (> INLINE_BYTES so preload views and inlines it)
+  const jpeg = Buffer.alloc(20 * 1024, 0xaa);
+  Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46]).copy(jpeg, 0);
+  fs.writeFileSync(path.join(inputDir, '01-img.jpg'), jpeg);
+  const lookup = await startLookup({
+    mirrorRoot: mirrorDir,
+    inputDir,
+    view: async ({ name }) => `Ảnh minh hoạ chú hổ đu dây (${name})`,
+  });
+  try {
+    const described = await lookup.preload({ awaitAll: true, timeoutMs: 5000 });
+    assert.equal(described.length, 1);
+    assert.match(described[0].name, /01-img\.jpg$/);
+    assert.match(described[0].text, /chú hổ đu dây/);
+  } finally {
+    lookup.close();
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});

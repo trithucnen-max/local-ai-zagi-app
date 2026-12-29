@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.4.1] - 2026-12-29
+
+- **Reliable image understanding on Google Antigravity:** Preloads and inlines visual descriptions of attached images/PDFs directly into the turn prompt (`lookup.preload({ awaitAll: true })` in `agyAgent.js`), so the assistant always understands incoming chat images even when a resumed CLI session loses its temporary MCP Read tool after a restart.
+
 ## [0.4.0] - 2026-12-29
 
 - **Office & PDF indexing in mirror:** Automatically extracts text from `.pdf`, `.docx`, and `.xlsx` files inside allowed project folders into masked `.md` files in the mirror (cached by `mtime` + size).

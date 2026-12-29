@@ -197,9 +197,14 @@ async function runAgyAgent(opts) {
     writeAgent(work, { name: LOOKUP_AGENT, systemPrompt: opts.systemPrompt, webSearch: !!opts.webSearch, server: lookup });
     writeAgent(work, { name: ANSWER_AGENT, systemPrompt: opts.systemPrompt });
 
-    lookup.preload().catch(() => { /* looked at when the AI opens them */ });
+    const described = opts.inputDir
+      ? await lookup.preload({ awaitAll: true, timeoutMs: Math.min(25_000, Math.max(5_000, Math.floor(opts.timeoutMs * 0.4))) }).catch(() => [])
+      : [];
+    const promptWithMedia = described.length
+      ? `${opts.prompt}\n\nNội dung ảnh/tài liệu đính kèm (đã xem trực tiếp):\n${described.map(d => `- ${d.name}:\n${d.text}`).join('\n\n')}`
+      : opts.prompt;
     const inbox = opts.inbox || null;
-    const first = await run({ agent: LOOKUP_AGENT, text: opts.prompt, timeoutMs: opts.timeoutMs, inbox, next: opts.shortenPrompt && (text => {
+    const first = await run({ agent: LOOKUP_AGENT, text: promptWithMedia, timeoutMs: opts.timeoutMs, inbox, next: opts.shortenPrompt && (text => {
       const ask = opts.shortenPrompt(text);
       if (ask && opts.onShorten) opts.onShorten();
       return ask;

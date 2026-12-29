@@ -400,12 +400,17 @@ async function startLookup({ mirrorRoot, inputDir = null, searchMs = SEARCH_MS, 
     return say([`${list.length} files`, ...names, ...(names.length < list.length ? [`(${list.length - names.length} more: use a narrower pattern)`] : [])].join('\n'));
   }
 
-  /** Has the first pictures of the question looked at, so that their description is there when the AI opens them. */
-  async function preload() {
-    if (!view || !inputDir) return;
+  /**
+   * Has the first pictures of the question looked at, so that their description is ready when the AI opens them.
+   * With `awaitAll: true`, waits up to `timeoutMs` and returns `[{ name, text }]` so callers can inline descriptions
+   * directly into the prompt (protecting against resumed CLI sessions that lost MCP Read tools after a restart).
+   */
+  async function preload({ awaitAll = false, timeoutMs = 25_000 } = {}) {
+    if (!view || !inputDir) return [];
     let started = 0;
+    const tasks = [];
     for (const name of await walk(inputDir, ATTACHED, [])) {
-      if (started >= PRELOAD) return;
+      if (started >= PRELOAD) break;
       try {
         const file = path.join(inputDir, ...name.slice(ATTACHED.length + 1).split('/'));
         const { size } = await fs.promises.stat(file);
@@ -414,8 +419,23 @@ async function startLookup({ mirrorRoot, inputDir = null, searchMs = SEARCH_MS, 
         const kind = kindOfBytes(data);
         if (kind === 'text' || kind === 'binary') continue;
         started += 1;
-        seen(name, kind, data).catch(() => { /* told when the AI opens it */ });
+        const p = seen(name, kind, data)
+          .then(text => (text && String(text).trim() ? { name, text: String(text).trim() } : null))
+          .catch(() => null);
+        tasks.push(p);
       } catch { /* gone meanwhile */ }
+    }
+    if (!awaitAll || !tasks.length) return [];
+    let timer;
+    const done = Promise.all(tasks).then(list => list.filter(Boolean));
+    const timed = new Promise(resolve => {
+      timer = setTimeout(() => resolve([]), timeoutMs);
+      if (timer.unref) timer.unref();
+    });
+    try {
+      return await Promise.race([done, timed]);
+    } finally {
+      clearTimeout(timer);
     }
   }
 
