@@ -922,6 +922,10 @@
   async function start() {
     put(app, h('div', { class: 'main' }, skelCard(['40%', '70%', '90%']), skelCard(['30%', '80%'])));
     await window.AI.loadLanguage();
+    if (location.hash.startsWith('#/panel') && window.AI_PANEL) {
+      window.AI_PANEL.mount(app);
+      return;
+    }
     try {
       const overview = await call('overview');
       state.cursor = overview.cursor;

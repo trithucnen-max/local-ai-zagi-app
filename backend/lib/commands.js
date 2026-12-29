@@ -10,6 +10,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { usage: diskUsage } = require('./store');
 const { DEFAULT_EXCLUDE_DIRS } = require('./cskh/mirror');
+const { parseReminderInput, formatTimeVi } = require('./cskh/scheduleParser');
+const model = require('./cskh/model');
 const { EFFORTS } = require('./providers/claude');
 
 class CommandError extends Error {
@@ -227,6 +229,87 @@ const commands = {
       return { projects: [] };
     }
   },
+  chatPanelState: (engine, p) => {
+    const accountId = optional(p.accountId, v => text(String(v), 64, t('Chọn tài khoản'))) || '';
+    const threadId = optional(p.threadId, v => text(String(v), 64, t('Chọn hội thoại'))) || '';
+    const topicId = optional(p.topicId, v => text(String(v), 32, t('Mã topic không hợp lệ'))) || '';
+    const binding = accountId && threadId ? engine.cskh.findBinding(accountId, threadId, topicId) : null;
+    const now = engine.now();
+    return {
+      binding: binding || null,
+      assistants: engine.cskh.listAssistants(),
+      suggestedTasks: accountId && threadId
+        ? (engine.cskh.suggestedTasks || []).filter(s => s.accountId === accountId && s.threadId === threadId)
+        : [],
+      reminders: accountId && threadId
+        ? (engine.cskh.reminders || []).filter(r => !r.fired && r.dueAt > now && r.accountId === accountId && r.threadId === threadId)
+          .sort((a, b) => a.dueAt - b.dueAt)
+          .map(r => ({ ...r, dueText: formatTimeVi(r.dueAt) }))
+        : [],
+    };
+  },
+  quickBindThread: async (engine, p) => {
+    const accountId = text(String(p.accountId || ''), 64, t('Chọn tài khoản'));
+    const threadId = text(String(p.threadId || ''), 64, t('Chọn hội thoại'));
+    const assistantId = text(String(p.assistantId || ''), 64, t('Chọn trợ lý cho hội thoại'));
+    const assistant = engine.cskh.assistants.find(a => a.id === assistantId);
+    if (!assistant) throw new CommandError(t('Không có trợ lý này'));
+    if (!model.selfTestValid(assistant)) {
+      await engine.cskh.selfTest(assistant.id);
+    }
+    const existing = engine.cskh.findBinding(accountId, threadId, '');
+    const saved = await engine.cskh.saveGroup({
+      ...(existing || {}),
+      accountId,
+      threadId,
+      channel: text(String(p.channel || 'zalo'), 30, t('Kênh không hợp lệ')),
+      name: text(String(p.name || threadId), 120, t('Tên hội thoại quá dài')),
+      conversationType: p.conversationType === 'user' ? 'user' : 'group',
+      assistantId,
+      trigger: ['all', 'mention', 'command'].includes(p.trigger) ? p.trigger : 'mention',
+      mentionName: existing && existing.mentionName ? existing.mentionName : `@${assistant.id}`,
+      everyoneCanCall: existing ? existing.everyoneCanCall : true,
+      groupType: 'internal',
+      paused: p.paused === true,
+    });
+    return { binding: saved };
+  },
+  panelSummarize: async (engine, p) => {
+    const groupId = text(String(p.groupId || ''), 64, t('Mã hội thoại gắn không hợp lệ'));
+    const binding = engine.cskh.groups.find(g => g.id === groupId);
+    if (!binding) throw new CommandError(t('Hội thoại chưa gắn trợ lý'));
+    const assistant = engine.cskh.assistants.find(a => a.id === binding.assistantId);
+    if (!assistant) throw new CommandError(t('Không có trợ lý này'));
+    return engine.cskh.summarizeConversation({
+      binding,
+      assistant,
+      args: optional(p.args, v => text(String(v), 40, t('Dữ liệu không hợp lệ'))) || '',
+      postToChat: p.postToChat === true,
+    });
+  },
+  panelRemind: async (engine, p) => {
+    const groupId = text(String(p.groupId || ''), 64, t('Mã hội thoại gắn không hợp lệ'));
+    const binding = engine.cskh.groups.find(g => g.id === groupId);
+    if (!binding) throw new CommandError(t('Hội thoại chưa gắn trợ lý'));
+    const assistant = engine.cskh.assistants.find(a => a.id === binding.assistantId);
+    const input = text(String(p.input || ''), 300, t('Nội dung nhắc hẹn quá dài')).trim();
+    const parsed = parseReminderInput(input, engine.now());
+    if (!parsed) throw new CommandError(t('Chưa nhận diện được thời gian. Ví dụ: 15:00 gửi bảng giá, 30p kiểm tra đơn, mai 9h họp nhóm'));
+    const rec = await engine.cskh.scheduleReminder({ binding, assistant, title: parsed.title, dueAt: parsed.dueAt, creatorName: 'Chủ tài khoản' });
+    return { reminder: { ...rec, dueText: formatTimeVi(rec.dueAt) } };
+  },
+  panelTeach: async (engine, p) => {
+    const assistantId = text(String(p.assistantId || ''), 64, t('Mã trợ lý không hợp lệ'));
+    const assistant = engine.cskh.assistants.find(a => a.id === assistantId);
+    if (!assistant) throw new CommandError(t('Không có trợ lý này'));
+    const fact = text(String(p.text || ''), 500, t('Kiến thức quá dài')).trim();
+    return engine.cskh.teachKnowledge({ assistant, role: 'owner', text: fact });
+  },
+  acceptSuggestedTask: (engine, p) => engine.cskh.acceptSuggestedTask(
+    text(String(p.id || ''), 64, t('Mã không hợp lệ')),
+    optional(p.title, v => text(String(v), 200, t('Tiêu đề quá dài'))) || '',
+  ),
+  dismissSuggestedTask: (engine, p) => engine.cskh.dismissSuggestedTask(text(String(p.id || ''), 64, t('Mã không hợp lệ'))),
   saveGroup: (engine, p) => engine.cskh.saveGroup(isObject(p.group)),
   saveGroups: (engine, p) => {
     if (!Array.isArray(p.groups)) throw new CommandError(t('Dữ liệu không hợp lệ'));

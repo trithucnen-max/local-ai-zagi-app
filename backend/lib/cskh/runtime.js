@@ -30,8 +30,9 @@ const { findClaude } = require('../claude/cli');
 const { conversationOf } = require('../antigravity/cli');
 const { ATTACHED } = require('./lookup');
 const { maskSensitive } = require('../privacy');
+const { parseReminderInput, formatTimeVi, detectImplicitTask, parseSummaryArgs } = require('./scheduleParser');
 
-const COMMAND_RE = /^\/(hoi|sau|task|xong|trangthai|duan)(?:@\S+)?(?:\s+([\s\S]*))?$/i;
+const COMMAND_RE = /^\/(hoi|sau|task|xong|trangthai|duan|tomtat|tt|nhac|nho)(?:@\S+)?(?:\s+([\s\S]*))?$/i;
 const SESSION_KEEP_MS = 7 * 24 * 3600_000;
 // A message without a reply this soon after the person's last answer continues that case (until /xong).
 const CONTINUE_MS = 10 * 60_000;
@@ -189,9 +190,14 @@ class CskhRuntime {
     this.convSessions = await get('cskh.convSessions', {});
     this.knowledgePending = await get('cskh.knowledgePending', []);
     this.digestSent = await get('cskh.digestSent', {});
+    this.reminders = await get('cskh.reminders', []);
+    this.suggestedTasks = await get('cskh.suggestedTasks', []);
     await this.closeInterrupted();
     if (this.groups.length && this.zagi.events && typeof this.zagi.events.on === 'function') this.subscribe();
-    if (this.useTimers) this.startDigestTimer();
+    if (this.useTimers) {
+      this.startDigestTimer();
+      this.startReminderTimer();
+    }
   }
 
   subscribe() {
@@ -216,6 +222,7 @@ class CskhRuntime {
     if (this.unsubscribe) { try { this.unsubscribe(); } catch { /* gone */ } }
     this.unsubscribe = null;
     if (this.digestTimer) { clearInterval(this.digestTimer); this.digestTimer = null; }
+    if (this.reminderTimer) { clearInterval(this.reminderTimer); this.reminderTimer = null; }
     for (const b of this.batches.values()) clearTimeout(b.timer);
     this.batches.clear();
   }
@@ -413,6 +420,10 @@ class CskhRuntime {
     const cmd = COMMAND_RE.exec(text);
     const followUp = m.reply_to_id ? this.sessions[`${binding.id}:${m.reply_to_id}`] : null;
     const mentioned = binding.mentionName ? gates.strip(text).includes(gates.strip(binding.mentionName)) : false;
+    // Zero-token implicit task detection for internal/project/family chats, even when bot is in mention/command mode.
+    if (!cmd && binding.groupType === 'internal') {
+      this.captureImplicitTask(binding, m);
+    }
     // Pictures sent right after a question that started a turn belong to it, even without the tag.
     const joins = this.batches.has(`${binding.id}:${m.sender_id}`);
     const addressed = !!cmd || mentioned || !!followUp || joins;
@@ -591,6 +602,35 @@ class CskhRuntime {
       const last = this.last[key];
       if (!last) return this.reply(binding, m, tIn(L, 'Chưa có câu hỏi nào để đào sâu.'));
       return this.startTurn({ binding, assistant, role, senderId: m.sender_id, messages: [{ ...m, text: last.question }], resume: last.sessionId, caseId: last.caseId || null, deep: true, priority: 'interactive' });
+    }
+    if (name === 'nho') {
+      if (!args) return this.reply(binding, m, tIn(L, 'Cú pháp: /nho <kiến thức cần dạy cho trợ lý>'));
+      const res = await this.teachKnowledge({ binding, assistant, role, senderName: this.senderName(binding, m), text: args });
+      if (res.duplicate) return this.reply(binding, m, tIn(L, '🧠 Trợ lý {{name}} đã có sẵn kiến thức này rồi.', { name: assistant.name }));
+      if (res.pending) return this.reply(binding, m, tIn(L, '📝 Đã gửi đề xuất kiến thức cho quản trị duyệt.'));
+      return this.reply(binding, m, tIn(L, '🧠 Đã ghi nhớ cho trợ lý {{name}}: "{{fact}}"', { name: assistant.name, fact: res.fact }));
+    }
+    if (name === 'tomtat' || name === 'tt') {
+      const res = await this.summarizeConversation({ binding, assistant, args, postToChat: true, replyTo: m });
+      return res.sentIds || [];
+    }
+    if (name === 'nhac') {
+      if (!args) {
+        return this.reply(binding, m, tIn(L, 'Cú pháp: /nhac <thời gian> <nội dung> (VD: /nhac 15:00 gửi bảng giá, /nhac 30p kiểm tra đơn, /nhac mai 9h họp nhóm)'));
+      }
+      const parsed = parseReminderInput(args, this.now());
+      if (!parsed) {
+        return this.reply(binding, m, tIn(L, 'Chưa nhận diện được thời gian. Ví dụ đúng: /nhac 15:00 gửi bảng giá, /nhac 30p kiểm tra đơn, /nhac mai 9h họp nhóm'));
+      }
+      const rec = await this.scheduleReminder({ binding, assistant, title: parsed.title, dueAt: parsed.dueAt, creatorName: this.senderName(binding, m) });
+      const syncNotes = [
+        rec.zaloSynced ? tIn(L, 'đã tạo Nhắc hẹn Zalo cho cả hội thoại') : null,
+        rec.calendarSynced ? tIn(L, 'đã lưu Lịch Zagi') : null,
+      ].filter(Boolean);
+      const suffix = syncNotes.length ? ` (${syncNotes.join(' · ')})` : '';
+      return this.reply(binding, m, tIn(L, '⏰ Đã đặt nhắc hẹn lúc {{when}}: "{{title}}"{{suffix}}.', {
+        when: formatTimeVi(rec.dueAt), title: rec.title, suffix,
+      }));
     }
     return null;
   }
@@ -1936,6 +1976,245 @@ class CskhRuntime {
     await this.privateNote(bindings[0], assistant, text, { title: t('Tổng kết cuối ngày · {{name}}', { name: assistant.name }), body: t('{{n}} nội dung · {{m}} công việc mở', { n: todayCases.length, m: openTasks.length }) });
     this.log('info', t('Đã gửi tổng kết cuối ngày cho trợ lý {{name}}', { name: assistant.name }), { cases: todayCases.length, tasks: openTasks.length });
     return { sent: true, cases: todayCases.length, tasks: openTasks.length, text };
+  }
+
+  // ── Quick Teach (/nho), Summary (/tomtat), Zalo-Synced Reminders (/nhac) & Implicit Tasks ──
+
+  /** Teaches a fact directly into the assistant's permanent knowledge (owner/IT), or queues it for approval. */
+  async teachKnowledge({ binding = null, assistant, role = 'owner', senderName = '', text }) {
+    const clean = gates.filterOutput(String(text || ''), 'it').text.replace(/\s+/g, ' ').trim().slice(0, memory.LINE_MAX);
+    if (!clean) throw new model.ModelError(t('Nhập nội dung kiến thức cần ghi nhớ'));
+    if (memory.hasKnowledge(this.dataDir, assistant.id, clean)) {
+      return { saved: false, duplicate: true, fact: clean };
+    }
+    if ((gates.ROLE_RANK[role] || 0) >= gates.ROLE_RANK.it) {
+      memory.addKnowledge(this.dataDir, assistant, clean);
+      await this.resetSessionsForAssistant(assistant.id);
+      this.log('info', t('Đã dạy nhanh kiến thức cho trợ lý {{name}}', { name: assistant.name }), { fact: clean });
+      return { saved: true, duplicate: false, pending: false, fact: clean };
+    }
+    this.knowledgePending.push({
+      id: `kp_${crypto.randomBytes(5).toString('hex')}`,
+      assistantId: assistant.id,
+      groupId: binding ? binding.id : '',
+      groupName: binding ? binding.name : '',
+      sender: senderName || '?',
+      text: clean,
+      at: this.now(),
+    });
+    if (this.knowledgePending.length > KNOWLEDGE_PENDING_MAX) {
+      this.knowledgePending = this.knowledgePending.slice(-KNOWLEDGE_PENDING_MAX);
+    }
+    await this.save('cskh.knowledgePending', this.knowledgePending);
+    return { saved: false, duplicate: false, pending: true, fact: clean };
+  }
+
+  /** Summarizes recent messages in a conversation (missed chat catch-up) into key points, owners & open items. */
+  async summarizeConversation({ binding, assistant, args = '', postToChat = false, replyTo = null }) {
+    const L = this.langOf(binding);
+    const spec = parseSummaryArgs(args, this.now());
+    const res = await this.zagi.call('listMessages', {
+      accountId: binding.accountId,
+      threadId: binding.threadId,
+      limit: spec.limit,
+      ...(binding.topicId ? { topic_id: binding.topicId } : {}),
+    });
+    const raw = Array.isArray(res) ? res : (res && Array.isArray(res.data) ? res.data : []);
+    const items = raw
+      .filter(x => x && !this.isOwn(binding, x))
+      .filter(x => {
+        const txt = String(x.text || '').trim();
+        if (!txt || COMMAND_RE.test(txt) || /^\s*🤖/.test(txt)) return false;
+        if (spec.sinceMs && (Number(x.timestamp) || 0) < spec.sinceMs) return false;
+        return true;
+      })
+      .sort((a, b) => (Number(a.timestamp) || 0) - (Number(b.timestamp) || 0));
+
+    if (!items.length) {
+      const emptyMsg = tIn(L, 'Không có tin nhắn mới nào trong khoảng {{label}} để tóm tắt.', { label: spec.label });
+      const sentIds = postToChat ? await this.reply(binding, replyTo, emptyMsg) : [];
+      return { text: emptyMsg, count: 0, sentIds };
+    }
+
+    const mask = s => (assistant.maskPersonalData || binding.groupType === 'customer' ? maskSensitive(s || '') : (s || ''));
+    const transcript = items.slice(-spec.limit).map(x => {
+      const who = x.sender_name || this.senderName(binding, x) || (x.is_self ? 'Tôi' : 'Thành viên');
+      return `[${shortTime(Number(x.timestamp))}] ${who}: ${mask(String(x.text || '').replace(/\s+/g, ' ').slice(0, 350))}`;
+    }).join('\n');
+
+    const sys = [
+      'Bạn là trợ lý tóm tắt hội thoại ngắn gọn bằng tiếng Việt tự nhiên (không dùng markdown **, #, bảng).',
+      'Tóm tắt đoạn chat dưới đây thành tối đa 3 phần ngắn gọn:',
+      '1) Nội dung chính vừa trao đổi (2-4 gạch đầu dòng)',
+      '2) Đầu việc & người phụ trách (nếu có ai nhận việc hoặc nhờ việc)',
+      '3) Vấn đề / câu hỏi còn bỏ ngỏ chưa chốt (nếu không có thì bỏ qua phần 3)',
+    ].join('\n');
+
+    const started = this.now();
+    const provider = this.engine.providers[assistant.connection];
+    if (!provider) throw new AiError('AI_UNAVAILABLE', t('Không có kết nối {{id}}', { id: assistant.connection }));
+    const outcome = await this.engine.runExternalTurn({
+      providerId: assistant.connection,
+      question: `/tomtat (${items.length} tin)`,
+      model: assistant.model,
+      priority: 'interactive',
+      runTimeoutMs: 120_000,
+      deadlineMs: started + 180_000,
+      origin: { groupId: binding.id, groupName: binding.name, senderName: 'Tóm tắt', assistantName: assistant.name, accountId: binding.accountId, threadId: binding.threadId },
+    }, (signal, onEvent) => provider.run({
+      request: {
+        messages: [
+          { role: 'system', content: sys },
+          { role: 'user', content: `Hội thoại "${binding.name}" (${items.length} tin - ${spec.label}):\n\n${transcript}` },
+        ],
+        model: assistant.model,
+        maxTokens: 1200,
+      },
+      signal,
+      onEvent,
+    }));
+
+    const cleanBody = format.plainChat(String((outcome && outcome.text) || '').trim());
+    const formatted = `🤖 ${this.botName(binding, assistant)} · ${tIn(L, 'Tóm tắt {{n}} tin ({{label}})', { n: items.length, label: spec.label })}\n${cleanBody}`;
+    const sentIds = postToChat ? await this.reply(binding, replyTo, formatted) : [];
+    return { text: cleanBody, formatted, count: items.length, sentIds };
+  }
+
+  /**
+   * Schedules a reminder synced across 3 layers:
+   *  1) Native Zalo Reminder (`createReminder`) so Zalo notifies BOTH user & partner/group natively on Zalo!
+   *  2) Zagi ERP Calendar (`createErpCalendarEvent`)
+   *  3) Local plugin due-time scheduler (`cskh.reminders`) for desktop notification & non-Zalo chat ping
+   */
+  async scheduleReminder({ binding, assistant, title, dueAt, creatorName = '' }) {
+    const cleanTitle = String(title || '').replace(/\s+/g, ' ').trim().slice(0, 200);
+    if (!cleanTitle) throw new model.ModelError(t('Nhập nội dung nhắc hẹn'));
+    if (!Number.isFinite(dueAt) || dueAt <= this.now()) throw new model.ModelError(t('Thời gian nhắc hẹn phải ở trong tương lai'));
+
+    let zaloSynced = false;
+    let zaloReminderId = '';
+    if (binding.channel === 'zalo') {
+      try {
+        const res = await this.zagi.call('createReminder', {
+          accountId: binding.replyAccountId || binding.accountId,
+          threadId: binding.threadId,
+          title: cleanTitle,
+          start_time: dueAt,
+          repeat: 'none',
+          emoji: '⏰',
+        });
+        zaloSynced = true;
+        zaloReminderId = String((res && (res.reminderId || res.id || res.topicId)) || '');
+      } catch (err) {
+        this.log('warn', t('Không tạo được Nhắc hẹn gốc trên Zalo, sẽ gửi tin nhắc khi đến giờ'), { error: String(err && err.message) });
+      }
+    }
+
+    let calendarSynced = false;
+    try {
+      await this.zagi.call('createErpCalendarEvent', {
+        title: cleanTitle,
+        start_at: dueAt,
+        end_at: dueAt + 30 * 60_000,
+        description: `${assistant ? assistant.name : 'Zagi Connect AI'} · ${binding.name}`,
+      });
+      calendarSynced = true;
+    } catch { /* calendar sync is best-effort */ }
+
+    const rec = {
+      id: `rem_${crypto.randomBytes(5).toString('hex')}`,
+      groupId: binding.id,
+      accountId: binding.accountId,
+      threadId: binding.threadId,
+      channel: binding.channel,
+      assistantId: assistant ? assistant.id : binding.assistantId,
+      title: cleanTitle,
+      dueAt,
+      zaloSynced,
+      zaloReminderId,
+      calendarSynced,
+      creatorName,
+      fired: false,
+      createdAt: this.now(),
+    };
+    this.reminders = [...(this.reminders || []).filter(r => !r.fired || this.now() - r.dueAt < 7 * 86400_000), rec].slice(-200);
+    await this.save('cskh.reminders', this.reminders);
+    return rec;
+  }
+
+  startReminderTimer() {
+    if (this.reminderTimer) return;
+    this.reminderTimer = setInterval(() => {
+      this.checkReminders().catch(err => this.log('warn', t('Lỗi kiểm tra lịch nhắc hẹn'), { error: String(err && err.message) }));
+    }, 30_000);
+    if (this.reminderTimer.unref) this.reminderTimer.unref();
+  }
+
+  async checkReminders() {
+    const now = this.now();
+    const due = (this.reminders || []).filter(r => r && !r.fired && now >= Number(r.dueAt));
+    if (!due.length) return;
+    for (const r of due) r.fired = true;
+    await this.save('cskh.reminders', this.reminders);
+    for (const r of due) {
+      const binding = this.groups.find(g => g.id === r.groupId);
+      this.engine.notify(t('⏰ Đến giờ nhắc hẹn'), `${binding ? binding.name : r.threadId}: ${r.title}`, 'info');
+      // On non-Zalo channels (or if native Zalo reminder failed at creation time), post the reminder directly into the chat so partner/group gets notified.
+      if (binding && !binding.paused && !r.zaloSynced) {
+        const L = this.langOf(binding);
+        await this.reply(binding, null, tIn(L, '⏰ Đến giờ nhắc hẹn: {{title}}', { title: r.title }));
+      }
+    }
+  }
+
+  /** Records an implicit task candidate detected in an internal/family conversation (zero AI tokens). */
+  captureImplicitTask(binding, m) {
+    const title = detectImplicitTask(m);
+    if (!title) return null;
+    const msgId = String(m.msg_id || '');
+    if ((this.suggestedTasks || []).some(s => (msgId && s.msgId === msgId) || (s.groupId === binding.id && similar(s.title, title)))) {
+      return null;
+    }
+    const item = {
+      id: `st_${crypto.randomBytes(5).toString('hex')}`,
+      groupId: binding.id,
+      accountId: binding.accountId,
+      threadId: binding.threadId,
+      assistantId: binding.assistantId,
+      msgId,
+      senderName: m.sender_name || this.senderName(binding, m) || (m.is_self ? 'Tôi' : ''),
+      title,
+      text: String(m.text || '').trim().slice(0, 500),
+      at: Number(m.timestamp) || this.now(),
+    };
+    this.suggestedTasks = [...(this.suggestedTasks || []), item].slice(-40);
+    this.save('cskh.suggestedTasks', this.suggestedTasks).catch(() => {});
+    return item;
+  }
+
+  /** Promotes a suggested implicit task into a real Zagi ERP task with 1 click from the chat side-panel. */
+  async acceptSuggestedTask(id, customTitle = '') {
+    const item = (this.suggestedTasks || []).find(s => s.id === id);
+    if (!item) throw new model.ModelError(t('Không tìm thấy gợi ý công việc này'));
+    const assistant = this.assistants.find(a => a.id === item.assistantId);
+    const title = String(customTitle || item.title).trim().slice(0, 200);
+    const payload = {
+      title,
+      description: `<p><b>Từ hội thoại:</b> ${item.senderName ? `${item.senderName}: ` : ''}${item.text}</p>`,
+      priority: 'medium',
+      status: 'todo',
+      ...(assistant && assistant.task && assistant.task.erpProjectId ? { project_id: assistant.task.erpProjectId } : {}),
+    };
+    const task = await this.zagi.call('createErpTask', payload);
+    this.suggestedTasks = (this.suggestedTasks || []).filter(s => s.id !== id);
+    await this.save('cskh.suggestedTasks', this.suggestedTasks);
+    return { ok: true, task, title };
+  }
+
+  async dismissSuggestedTask(id) {
+    this.suggestedTasks = (this.suggestedTasks || []).filter(s => s.id !== id);
+    await this.save('cskh.suggestedTasks', this.suggestedTasks);
+    return { ok: true };
   }
 }
 

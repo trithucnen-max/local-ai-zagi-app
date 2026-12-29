@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.0] - 2026-12-29
+
+- **Missed-chat summary (`/tomtat`, `/tt`):** Summarizes recent messages (e.g. `/tomtat`, `/tomtat 2h`, `/tomtat 80`) into key points, task owners, and open items.
+- **Zalo-synced reminders (`/nhac`):** Parses natural Vietnamese schedules (`/nhac 15:00 ...`, `/nhac 30p ...`, `/nhac mai 9h ...`) and syncs directly to **native Zalo Reminders** (`createReminder` — notifying both user & partner/group natively on Zalo), Zagi ERP Calendar (`createErpCalendarEvent`), and the local reminder timer.
+- **Quick knowledge teaching (`/nho`):** Teach permanent product facts directly from chat (`/nho Gối cổ N85 giá mới 2027 là 1.350.000đ`) with automatic session refresh so the very next turn applies it immediately.
+- **Zero-token implicit task detection & Chat Side-Panel (`ui:chat-panel`):** Automatically detects actionable requests in internal/family/project chats and surfaces 1-click **"Lưu việc ERP"** cards, quick bind/pause/mode controls, 1-click summary, Zalo reminder input, and quick teach right beside the active chat.
+
 ## [0.4.1] - 2026-12-29
 
 - **Reliable image understanding on Google Antigravity:** Preloads and inlines visual descriptions of attached images/PDFs directly into the turn prompt (`lookup.preload({ awaitAll: true })` in `agyAgent.js`), so the assistant always understands incoming chat images even when a resumed CLI session loses its temporary MCP Read tool after a restart.
