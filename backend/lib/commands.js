@@ -242,7 +242,7 @@ const commands = {
         ? (engine.cskh.suggestedTasks || []).filter(s => s.accountId === accountId && s.threadId === threadId)
         : [],
       reminders: accountId && threadId
-        ? (engine.cskh.reminders || []).filter(r => !r.fired && r.dueAt > now && r.accountId === accountId && r.threadId === threadId)
+        ? (engine.cskh.reminders || []).filter(r => !r.fired && !r.completed && !r.cancelled && r.dueAt > now && r.accountId === accountId && r.threadId === threadId)
           .sort((a, b) => a.dueAt - b.dueAt)
           .map(r => ({ ...r, dueText: formatTimeVi(r.dueAt) }))
         : [],
@@ -310,6 +310,7 @@ const commands = {
     optional(p.title, v => text(String(v), 200, t('Tiêu đề quá dài'))) || '',
   ),
   dismissSuggestedTask: (engine, p) => engine.cskh.dismissSuggestedTask(text(String(p.id || ''), 64, t('Mã không hợp lệ'))),
+  completeReminder: (engine, p) => engine.cskh.completeReminder(text(String(p.id || ''), 64, t('Mã không hợp lệ')), { source: 'panel' }),
   saveGroup: (engine, p) => engine.cskh.saveGroup(isObject(p.group)),
   saveGroups: (engine, p) => {
     if (!Array.isArray(p.groups)) throw new CommandError(t('Dữ liệu không hợp lệ'));

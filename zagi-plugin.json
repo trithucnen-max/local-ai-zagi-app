@@ -1,7 +1,7 @@
 {
   "id": "io.github.trithucnen-max.aitrenmay",
   "name": "Zagi Connect AI",
-  "version": "0.5.2",
+  "version": "0.5.3",
   "apiVersion": 1,
   "minZagiVersion": "4.0.0",
   "description": "Dùng ChatGPT, Claude Code hoặc Google Antigravity bạn đã có làm trợ lý AI cho Zagi: gợi ý trả lời, khung AI, workflow, ứng dụng khác. Không cần API key, mỗi lượt trừ vào hạn mức gói của bạn. Có trang theo dõi từng lượt và log.",
@@ -69,6 +69,12 @@
         "command": "nhac",
         "argHint": "<giờ> <nội dung>",
         "description": "Đặt nhắc hẹn đồng bộ Nhắc hẹn Zalo & Lịch Zagi",
+        "needsArgs": true
+      },
+      {
+        "command": "xongviec",
+        "argHint": "[số | từ khoá]",
+        "description": "Đánh dấu hoàn thành nhắc hẹn / công việc trên cả Zalo & ERP",
         "needsArgs": true
       },
       {

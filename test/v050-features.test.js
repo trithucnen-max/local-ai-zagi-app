@@ -197,6 +197,46 @@ test('/nho, /nhac (Zalo native reminder + ERP calendar sync), /tomtat and implic
     const summarySend = [...calls].reverse().find(c => c.op === 'sendMessage');
     assert.ok(summarySend && /Tóm tắt 2 tin/.test(summarySend.params.text));
     assert.match(summarySend.params.text, /bộ gối chỗ Dung/);
+
+    // 5. Direction A (Chat -> ERP + Zalo): Replying "xong" to reminder confirmation completes ERP task & removes pending Zalo reminder
+    const rem1 = rt.reminders[0];
+    assert.ok(rem1.replyMsgIds.length > 0);
+    await rt.onEvent({
+      type: 'message.sent',
+      account_id: 'acc_1',
+      data: {
+        message: {
+          msg_id: 'm_done_reply',
+          thread_id: 'th_hien',
+          sender_id: 'acc_1',
+          is_self: true,
+          reply_to_id: rem1.replyMsgIds[0],
+          text: 'xong',
+          timestamp: baseNow + 1000,
+        },
+      },
+    });
+    assert.equal(rem1.completed, true);
+    assert.ok(calls.some(c => c.op === 'setErpTaskStatus' && c.params.status === 'done'));
+    assert.ok(calls.some(c => c.op === 'deleteReminder' && c.params.reminderId === 'zalo_rem_99'));
+    assert.ok(calls.some(c => c.op === 'updateErpCalendarEvent' && /^✅/.test(c.params.title)));
+
+    // 6. Direction B (ERP Kanban -> Zalo + Chat): Marking task 'done' on ERP syncs back via syncErpReminderStatus()
+    await rt.command('nhac', '16:00 họp nhóm review video', {
+      binding, assistant: anti, role: 'owner', m: { msg_id: 'm13', sender_id: 'acc_1', is_self: true },
+    });
+    const rem2 = rt.reminders.find(r => r.title === 'họp nhóm review video');
+    assert.ok(rem2 && !rem2.completed);
+    // Simulate user dragging task to Done on ERP Kanban
+    const origCall = fakeZagi.call;
+    fakeZagi.call = async (op, params) => {
+      if (op === 'getErpTask' && params.id === rem2.erpTaskId) return { id: rem2.erpTaskId, status: 'done' };
+      return origCall(op, params);
+    };
+    const delCountBefore = calls.filter(c => c.op === 'deleteReminder').length;
+    await rt.syncErpReminderStatus();
+    assert.equal(rem2.completed, true);
+    assert.equal(calls.filter(c => c.op === 'deleteReminder').length, delCountBefore + 1);
   } finally {
     rt.close();
     fs.rmSync(tmp, { recursive: true, force: true });

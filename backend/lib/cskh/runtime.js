@@ -32,7 +32,8 @@ const { ATTACHED } = require('./lookup');
 const { maskSensitive } = require('../privacy');
 const { parseReminderInput, formatTimeVi, detectImplicitTask, parseSummaryArgs } = require('./scheduleParser');
 
-const COMMAND_RE = /^\/(hoi|sau|task|xong|trangthai|duan|tomtat|tt|nhac|nho)(?:@\S+)?(?:\s+([\s\S]*))?$/i;
+const COMMAND_RE = /^\/(hoi|sau|task|xong|trangthai|duan|tomtat|tt|nhac|nho|xongviec|hoanthanh)(?:@\S+)?(?:\s+([\s\S]*))?$/i;
+const DONE_REPLY_RE = /^(?:da\s+)?(?:xong|xong\s+roi|xong\s+viec|hoan\s+thanh|done|ok\s+xong)[.!]?$/i;
 const SESSION_KEEP_MS = 7 * 24 * 3600_000;
 // A message without a reply this soon after the person's last answer continues that case (until /xong).
 const CONTINUE_MS = 10 * 60_000;
@@ -419,6 +420,14 @@ class CskhRuntime {
 
     const text = String(m.text || '').trim();
     const cmd = COMMAND_RE.exec(text);
+    // Reply "xong" / "hoàn thành" to a reminder confirmation or Zalo reminder card completes it on both Zalo & ERP!
+    if (!cmd && (m.reply_to_id || m.quote) && DONE_REPLY_RE.test(gates.strip(text))) {
+      const matched = this.findQuotedReminder(binding, m);
+      if (matched) {
+        await this.completeReminder(matched.id, { source: 'chat', replyTo: m });
+        return;
+      }
+    }
     const followUp = m.reply_to_id ? this.sessions[`${binding.id}:${m.reply_to_id}`] : null;
     const mentioned = binding.mentionName ? gates.strip(text).includes(gates.strip(binding.mentionName)) : false;
     // Zero-token implicit task detection for internal/project/family chats, even when bot is in mention/command mode.
@@ -629,9 +638,17 @@ class CskhRuntime {
         rec.calendarSynced ? tIn(L, 'đã lưu Lịch Zagi') : null,
       ].filter(Boolean);
       const suffix = syncNotes.length ? ` (${syncNotes.join(' · ')})` : '';
-      return this.reply(binding, m, tIn(L, '⏰ Đã đặt nhắc hẹn lúc {{when}}: "{{title}}"{{suffix}}.', {
+      const sentIds = await this.reply(binding, m, tIn(L, '⏰ Đã đặt nhắc hẹn lúc {{when}}: "{{title}}"{{suffix}}.', {
         when: formatTimeVi(rec.dueAt), title: rec.title, suffix,
       }));
+      if (sentIds && sentIds.length) {
+        rec.replyMsgIds = sentIds.map(String);
+        await this.save('cskh.reminders', this.reminders);
+      }
+      return sentIds;
+    }
+    if (name === 'xongviec' || name === 'hoanthanh') {
+      return this.completeReminderByQuery({ binding, query: args, replyTo: m });
     }
     return null;
   }
@@ -2127,14 +2144,16 @@ class CskhRuntime {
     } catch { /* task sync is best-effort */ }
 
     let calendarSynced = false;
+    let calendarEventId = '';
     try {
-      await this.zagi.call('createErpCalendarEvent', {
+      const calRes = await this.zagi.call('createErpCalendarEvent', {
         title: cleanTitle,
         start_at: dueAt,
         end_at: dueAt + 30 * 60_000,
         description: `${assistant ? assistant.name : 'Zagi Connect AI'} · ${binding.name}`,
         ...(erpTaskId ? { linked_task_id: erpTaskId } : {}),
       });
+      calendarEventId = String((calRes && calRes.id) || '');
       calendarSynced = true;
     } catch { /* calendar sync is best-effort */ }
 
@@ -2152,6 +2171,10 @@ class CskhRuntime {
       taskSynced,
       erpTaskId,
       calendarSynced,
+      calendarEventId,
+      replyMsgIds: [],
+      completed: false,
+      cancelled: false,
       creatorName,
       fired: false,
       createdAt: this.now(),
@@ -2170,8 +2193,11 @@ class CskhRuntime {
   }
 
   async checkReminders() {
+    // 1. Poll ERP -> Zalo status changes first so tasks completed on ERP Kanban cancel pending Zalo alarms before firing.
+    await this.syncErpReminderStatus().catch(() => {});
+
     const now = this.now();
-    const due = (this.reminders || []).filter(r => r && !r.fired && now >= Number(r.dueAt));
+    const due = (this.reminders || []).filter(r => r && !r.fired && !r.completed && !r.cancelled && now >= Number(r.dueAt));
     if (!due.length) return;
     for (const r of due) r.fired = true;
     await this.save('cskh.reminders', this.reminders);
@@ -2182,6 +2208,146 @@ class CskhRuntime {
       if (binding && !binding.paused && !r.zaloSynced) {
         const L = this.langOf(binding);
         await this.reply(binding, null, tIn(L, '⏰ Đến giờ nhắc hẹn: {{title}}', { title: r.title }));
+      }
+    }
+  }
+
+  /** Finds an open reminder in `binding` referenced by a quoted reply ("xong"). */
+  findQuotedReminder(binding, m) {
+    const open = (this.reminders || []).filter(r => r && !r.completed && !r.cancelled && r.groupId === binding.id);
+    if (!open.length) return null;
+    const replyId = String(m.reply_to_id || (m.quote && (m.quote.msgId || m.quote.globalMsgId)) || '');
+    if (replyId) {
+      const byId = open.find(r => Array.isArray(r.replyMsgIds) && r.replyMsgIds.includes(replyId));
+      if (byId) return byId;
+    }
+    const qText = gates.strip(String((m.quote && (m.quote.msg || m.quote.content)) || ''));
+    if (qText) {
+      const byQuote = open.find(r => r.title && qText.includes(gates.strip(r.title)));
+      if (byQuote) return byQuote;
+    }
+    return null;
+  }
+
+  /** Completes an open reminder from chat command `/xongviec [số thứ tự | từ khoá]`. */
+  async completeReminderByQuery({ binding, query = '', replyTo = null }) {
+    const L = this.langOf(binding);
+    const open = (this.reminders || [])
+      .filter(r => r && !r.completed && !r.cancelled && r.groupId === binding.id)
+      .sort((a, b) => a.dueAt - b.dueAt);
+    if (!open.length) {
+      return this.reply(binding, replyTo, tIn(L, 'Hiện không có nhắc hẹn / công việc nào đang mở trong hội thoại này.'));
+    }
+    const q = String(query || '').trim();
+    let target = null;
+    if (!q) {
+      if (open.length === 1) {
+        target = open[0];
+      } else {
+        const listText = open.slice(0, 10).map((r, idx) => `${idx + 1}. ${r.title} (${formatTimeVi(r.dueAt)})`).join('\n');
+        return this.reply(binding, replyTo, `${tIn(L, 'Chọn việc cần hoàn thành bằng /xongviec <số hoặc từ khoá>:')}\n${listText}`);
+      }
+    } else if (/^\d+$/.test(q)) {
+      const idx = Number(q) - 1;
+      if (idx >= 0 && idx < open.length) target = open[idx];
+    } else {
+      const normQ = gates.strip(q);
+      target = open.find(r => gates.strip(r.title).includes(normQ)) || null;
+    }
+    if (!target) {
+      return this.reply(binding, replyTo, tIn(L, 'Không tìm thấy việc khớp với "{{q}}". Gõ /xongviec để xem danh sách việc đang mở.', { q }));
+    }
+    await this.completeReminder(target.id, { source: 'chat', replyTo });
+    return [];
+  }
+
+  /**
+   * Marks a reminder completed across all 3 layers (ERP Task -> done, pending Zalo Reminder -> removed, Calendar -> ✅)
+   * whether triggered from Zalo chat (`/xongviec`, reply `"xong"`), Chat Side-Panel, or ERP Kanban board!
+   */
+  async completeReminder(reminderId, { source = 'panel', cancelled = false, replyTo = null } = {}) {
+    const r = (this.reminders || []).find(x => x && x.id === reminderId);
+    if (!r || r.completed || r.cancelled) return { ok: false };
+    r.completed = !cancelled;
+    r.cancelled = !!cancelled;
+    r.fired = true;
+    r.completedAt = this.now();
+    await this.save('cskh.reminders', this.reminders);
+
+    const binding = this.groups.find(g => g.id === r.groupId);
+
+    // 1. Update ERP Task if completion originated from chat / panel
+    if (source !== 'erp' && r.erpTaskId) {
+      try {
+        await this.zagi.call('setErpTaskStatus', { id: r.erpTaskId, status: cancelled ? 'cancelled' : 'done' });
+      } catch { /* best-effort */ }
+    }
+
+    // 2. Remove pending native Zalo Reminder if it hasn't rung yet so Zalo won't ring an alarm for a finished task!
+    let zaloRemoved = false;
+    if (r.zaloSynced && r.zaloReminderId && this.now() < Number(r.dueAt)) {
+      try {
+        await this.zagi.call('deleteReminder', {
+          accountId: (binding && binding.replyAccountId) || r.accountId,
+          threadId: r.threadId,
+          reminderId: r.zaloReminderId,
+        });
+        zaloRemoved = true;
+      } catch { /* already expired or removed on Zalo */ }
+    }
+
+    // 3. Update or remove linked ERP Calendar Event
+    if (r.calendarEventId) {
+      try {
+        if (cancelled) {
+          await this.zagi.call('deleteErpCalendarEvent', { id: r.calendarEventId });
+        } else {
+          await this.zagi.call('updateErpCalendarEvent', {
+            id: r.calendarEventId,
+            title: r.title.startsWith('✅') ? r.title : `✅ ${r.title}`.slice(0, 300),
+          });
+        }
+      } catch { /* best-effort */ }
+    }
+
+    // 4. Notify conversation cleanly
+    if (binding && !binding.paused) {
+      const L = this.langOf(binding);
+      if (source === 'chat') {
+        await this.reply(binding, replyTo, tIn(L, '✅ Đã hoàn thành "{{title}}" (đã đồng bộ ERP{{zalo}}).', {
+          title: r.title,
+          zalo: zaloRemoved ? tIn(L, ' & tắt nhắc hẹn Zalo') : '',
+        }));
+      } else if (source === 'erp' && !cancelled) {
+        await this.reply(binding, null, tIn(L, '✅ Công việc "{{title}}" đã hoàn thành trên ERP{{zalo}}.', {
+          title: r.title,
+          zalo: zaloRemoved ? tIn(L, ' (đã tắt nhắc hẹn Zalo)') : '',
+        }));
+      }
+    }
+    return { ok: true, zaloRemoved, reminder: r };
+  }
+
+  /** Polls open linked ERP tasks; if marked done/cancelled on ERP Kanban, syncs completion back to Zalo & Calendar. */
+  async syncErpReminderStatus() {
+    const active = (this.reminders || []).filter(r => r && !r.completed && !r.cancelled && r.erpTaskId);
+    for (const r of active) {
+      let task = null;
+      try {
+        task = await this.zagi.call('getErpTask', { id: r.erpTaskId });
+      } catch (err) {
+        // Deleted from ERP -> cancel pending Zalo reminder silently
+        if (/NOT_FOUND|404|không tìm thấy/i.test(String(err && err.message))) {
+          await this.completeReminder(r.id, { source: 'erp', cancelled: true });
+        }
+        continue;
+      }
+      if (!task) continue;
+      const st = String(task.status || '').toLowerCase();
+      if (st === 'done' || st === 'completed') {
+        await this.completeReminder(r.id, { source: 'erp', cancelled: false });
+      } else if (st === 'cancelled' || st === 'canceled') {
+        await this.completeReminder(r.id, { source: 'erp', cancelled: true });
       }
     }
   }
@@ -2242,6 +2408,7 @@ class CskhRuntime {
       { command: 'hoi', argHint: t('<câu hỏi>'), description: t('Hỏi nhanh trợ lý {{name}}', { name: '{{name}}' }), needsArgs: true },
       { command: 'tomtat', argHint: t('[2h | 40 | hôm nay]'), description: t('Tóm tắt nhanh tin nhắn trôi trong hội thoại'), needsArgs: true },
       { command: 'nhac', argHint: t('<giờ> <nội dung>'), description: t('Đặt nhắc hẹn đồng bộ Nhắc hẹn Zalo & Lịch Zagi'), needsArgs: true },
+      { command: 'xongviec', argHint: t('[số | từ khoá]'), description: t('Đánh dấu hoàn thành nhắc hẹn / công việc trên cả Zalo & ERP'), needsArgs: true },
       { command: 'nho', argHint: t('<kiến thức>'), description: t('Dạy nhanh kiến thức mới cho trợ lý {{name}}', { name: '{{name}}' }), needsArgs: true },
       { command: 'sau', description: t('Đào sâu lại câu hỏi vừa hỏi bằng model mạnh'), needsArgs: true },
       { command: 'task', description: t('Tạo công việc ERP từ câu trả lời gần nhất'), needsArgs: true },

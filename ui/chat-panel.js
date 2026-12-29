@@ -174,7 +174,16 @@
             },
           })),
         reminders.length ? h('div', { style: { marginTop: '8px', fontSize: '0.8rem' } },
-          reminders.slice(0, 5).map(r => h('div', { class: 'cx-note', style: { marginTop: '4px' } }, `⏰ ${r.dueText} — ${r.title}${r.zaloSynced ? ' (Zalo)' : ''}`))) : null);
+          reminders.slice(0, 5).map(r => h('div', { class: 'cx-row', style: { marginTop: '6px', justifyContent: 'space-between', alignItems: 'center', gap: '6px' } },
+            h('span', { class: 'cx-note' }, `⏰ ${r.dueText} — ${r.title}${r.zaloSynced ? ' (Zalo)' : ''}`),
+            K.button({
+              label: T('Xong'), size: 'sm',
+              onClick: async () => {
+                await call('completeReminder', { id: r.id });
+                toast(T('Đã hoàn thành trên ERP & tắt nhắc hẹn Zalo'), 'success');
+                await refresh();
+              },
+            })))) : null);
 
       // 6. Quick teach knowledge (/nho)
       const teachInput = K.textarea({ rows: 2, placeholder: T('VD: Gối cổ N85 giá mới 2027 là 1.350.000đ') });

@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.5.3] - 2026-12-29
+
+- **Two-way Reminder ↔ ERP Task completion sync:**
+  - **ERP → Zalo:** Marking a linked task `done` or `cancelled` on the Zagi ERP Kanban board automatically cancels the pending native Zalo Reminder (`deleteReminder`), updates/cleans the ERP Calendar event, and posts a completion confirmation in the chat.
+  - **Zalo / Chat → ERP:** Replying `"xong"` / `"hoàn thành"` directly to a reminder confirmation message, typing `/xongviec [số | từ khoá]`, or clicking **"Xong"** in the Chat Side-Panel marks the ERP Task `done`, cancels the pending Zalo Reminder, and marks `✅` on the ERP Calendar.
+
 ## [0.5.2] - 2026-12-29
 
 - **Dual ERP Task + Calendar sync on `/nhac`:** Scheduling a reminder now creates both a Kanban Task (`createErpTask` in `Cần làm` with `due_date` and project tag) and a linked Calendar Event (`createErpCalendarEvent` in `Lịch`), plus strips trailing `"nay/mai"` in phrases like `"10h tối nay hẹn em Hiền"`.
