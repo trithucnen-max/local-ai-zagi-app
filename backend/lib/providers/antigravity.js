@@ -317,7 +317,8 @@ function createAntigravity(deps) {
         const own = agy.agyEnv(env);
         if (IS_WIN) {
           // `start` gives the CLI a console window of its own that it can ask questions in.
-          spawn('cmd.exe', ['/d', '/s', '/c', `"start "Google Antigravity" "${c.path}" login"`], { windowsVerbatimArguments: true, windowsHide: true, detached: true, stdio: 'ignore', env: own }).unref();
+          const safePath = String(c.path).replace(/["&|<>^]/g, '');
+          spawn('cmd.exe', ['/d', '/s', '/c', `"start "Google Antigravity" "${safePath}" login"`], { windowsVerbatimArguments: true, windowsHide: true, detached: true, stdio: 'ignore', env: own }).unref();
         } else if (process.platform === 'darwin') {
           const quoted = `'${c.path.replace(/'/g, "'\\''")}' login`;
           const script = `tell application "Terminal" to do script "${quoted.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;

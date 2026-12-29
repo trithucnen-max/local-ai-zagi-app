@@ -10,3 +10,8 @@ coverage/
 
 # Test scratch folders
 .tmp/
+
+# IDE files
+.idea/
+.vscode/
+.DS_Store
