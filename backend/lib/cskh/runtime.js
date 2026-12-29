@@ -192,6 +192,7 @@ class CskhRuntime {
     this.digestSent = await get('cskh.digestSent', {});
     this.reminders = await get('cskh.reminders', []);
     this.suggestedTasks = await get('cskh.suggestedTasks', []);
+    await this.publishBotCommands();
     await this.closeInterrupted();
     if (this.groups.length && this.zagi.events && typeof this.zagi.events.on === 'function') this.subscribe();
     if (this.useTimers) {
@@ -2215,6 +2216,27 @@ class CskhRuntime {
     this.suggestedTasks = (this.suggestedTasks || []).filter(s => s.id !== id);
     await this.save('cskh.suggestedTasks', this.suggestedTasks);
     return { ok: true };
+  }
+
+  /** Publishes the plugin's dynamic slash command catalog to plugin_storage so Zagi composer renders it without hardcoding. */
+  describeBotCommands() {
+    return [
+      { command: 'hoi', argHint: t('<câu hỏi>'), description: t('Hỏi nhanh trợ lý {{name}}', { name: '{{name}}' }), needsArgs: true },
+      { command: 'tomtat', argHint: t('[2h | 40 | hôm nay]'), description: t('Tóm tắt nhanh tin nhắn trôi trong hội thoại'), needsArgs: true },
+      { command: 'nhac', argHint: t('<giờ> <nội dung>'), description: t('Đặt nhắc hẹn đồng bộ Nhắc hẹn Zalo & Lịch Zagi'), needsArgs: true },
+      { command: 'nho', argHint: t('<kiến thức>'), description: t('Dạy nhanh kiến thức mới cho trợ lý {{name}}', { name: '{{name}}' }), needsArgs: true },
+      { command: 'sau', description: t('Đào sâu lại câu hỏi vừa hỏi bằng model mạnh'), needsArgs: true },
+      { command: 'task', description: t('Tạo công việc ERP từ câu trả lời gần nhất'), needsArgs: true },
+      { command: 'trangthai', description: t('Kiểm tra trạng thái & lượt dùng hôm nay của trợ lý'), needsArgs: true },
+      { command: 'duan', description: t('Xem tên trợ lý / dự án đang gắn vào hội thoại'), needsArgs: true },
+      { command: 'xong', description: t('Đóng phiên AI hiện tại, tin sau mở phiên mới'), needsArgs: true },
+    ];
+  }
+
+  async publishBotCommands() {
+    try {
+      await this.save('botCommands', this.describeBotCommands());
+    } catch { /* storage optional in minimal unit mocks */ }
   }
 }
 

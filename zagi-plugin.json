@@ -1,7 +1,7 @@
 {
   "id": "io.github.trithucnen-max.aitrenmay",
   "name": "Zagi Connect AI",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "apiVersion": 1,
   "minZagiVersion": "4.0.0",
   "description": "Dùng ChatGPT, Claude Code hoặc Google Antigravity bạn đã có làm trợ lý AI cho Zagi: gợi ý trả lời, khung AI, workflow, ứng dụng khác. Không cần API key, mỗi lượt trừ vào hạn mức gói của bạn. Có trang theo dõi từng lượt và log.",
@@ -50,6 +50,57 @@
         "title": "Zagi Connect AI",
         "path": "/panel",
         "width": 340
+      }
+    ],
+    "botCommands": [
+      {
+        "command": "hoi",
+        "argHint": "<câu hỏi>",
+        "description": "Hỏi nhanh trợ lý {{name}}",
+        "needsArgs": true
+      },
+      {
+        "command": "tomtat",
+        "argHint": "[2h | 40 | hôm nay]",
+        "description": "Tóm tắt nhanh tin nhắn trôi trong hội thoại",
+        "needsArgs": true
+      },
+      {
+        "command": "nhac",
+        "argHint": "<giờ> <nội dung>",
+        "description": "Đặt nhắc hẹn đồng bộ Nhắc hẹn Zalo & Lịch Zagi",
+        "needsArgs": true
+      },
+      {
+        "command": "nho",
+        "argHint": "<kiến thức>",
+        "description": "Dạy nhanh kiến thức mới cho trợ lý {{name}}",
+        "needsArgs": true
+      },
+      {
+        "command": "sau",
+        "description": "Đào sâu lại câu hỏi vừa hỏi bằng model mạnh",
+        "needsArgs": true
+      },
+      {
+        "command": "task",
+        "description": "Tạo công việc ERP từ câu trả lời gần nhất",
+        "needsArgs": true
+      },
+      {
+        "command": "trangthai",
+        "description": "Kiểm tra trạng thái & lượt dùng hôm nay của trợ lý",
+        "needsArgs": true
+      },
+      {
+        "command": "duan",
+        "description": "Xem tên trợ lý / dự án đang gắn vào hội thoại",
+        "needsArgs": true
+      },
+      {
+        "command": "xong",
+        "description": "Đóng phiên AI hiện tại, tin sau mở phiên mới",
+        "needsArgs": true
       }
     ],
     "aiProviders": [

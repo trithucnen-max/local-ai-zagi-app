@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.5.1] - 2026-12-29
+
+- **Dynamic `/` slash commands registry (`botCommands`):** Publishes the plugin's full command catalog (`hoi`, `tomtat`, `nhac`, `nho`, `sau`, `task`, `trangthai`, `duan`, `xong`) dynamically via both `zagi-plugin.json` (`contributes.botCommands`) and runtime `plugin_storage['botCommands']`, so Zagi Desktop & Web Online render every new plugin command automatically without hardcoding.
+
 ## [0.5.0] - 2026-12-29
 
 - **Missed-chat summary (`/tomtat`, `/tt`):** Summarizes recent messages (e.g. `/tomtat`, `/tomtat 2h`, `/tomtat 80`) into key points, task owners, and open items.
