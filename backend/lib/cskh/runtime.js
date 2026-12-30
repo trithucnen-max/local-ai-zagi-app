@@ -2123,7 +2123,7 @@ class CskhRuntime {
       const taskRes = await this.zagi.call('createErpTask', {
         title: cleanTitle,
         description: `<p>⏰ Nhắc hẹn từ hội thoại <b>${binding.name}</b> (${formatTimeVi(dueAt)})</p>`,
-        priority: 'medium',
+        priority: 'normal',
         status: 'todo',
         due_date: dueAt,
         ...(assistant && assistant.task && assistant.task.erpProjectId ? { project_id: assistant.task.erpProjectId } : {}),

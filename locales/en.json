@@ -865,5 +865,7 @@
   "🤖 {{name}} đang xử lý": "🤖 {{name}} is working",
   "🤖 {{name}}: lượt này bị gián đoạn, anh/chị gửi lại câu hỏi giúp nhé.": "🤖 {{name}}: this answer was interrupted, please send the question again.",
   "🧠 Trợ lý {{name}} đã có sẵn kiến thức này rồi.": "🧠 Assistant {{name}} already knows this.",
-  "🧠 Đã ghi nhớ cho trợ lý {{name}}: \"{{fact}}\"": "🧠 Saved to assistant {{name}}: \"{{fact}}\""
+  "🧠 Đã ghi nhớ cho trợ lý {{name}}: \"{{fact}}\"": "🧠 Saved to assistant {{name}}: \"{{fact}}\"",
+  "Chưa nhận diện được thời gian. Ví dụ: 15:00 gửi bảng giá, mai 9h họp nhóm": "Could not recognize the time. Example: 15:00 send price list, tomorrow 9am team meeting",
+  "Nhập câu hỏi hoặc nội dung yêu cầu": "Enter a question or prompt"
 }

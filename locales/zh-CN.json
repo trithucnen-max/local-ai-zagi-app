@@ -865,5 +865,7 @@
   "🤖 {{name}} đang xử lý": "🤖 {{name}} 正在处理",
   "🤖 {{name}}: lượt này bị gián đoạn, anh/chị gửi lại câu hỏi giúp nhé.": "🤖 {{name}}：本次回答被中断，请重新发送问题。",
   "🧠 Trợ lý {{name}} đã có sẵn kiến thức này rồi.": "🧠 助手 {{name}} 已有该条知识。",
-  "🧠 Đã ghi nhớ cho trợ lý {{name}}: \"{{fact}}\"": "🧠 已为助手 {{name}} 记住：“{{fact}}”"
+  "🧠 Đã ghi nhớ cho trợ lý {{name}}: \"{{fact}}\"": "🧠 已为助手 {{name}} 记住：“{{fact}}”",
+  "Chưa nhận diện được thời gian. Ví dụ: 15:00 gửi bảng giá, mai 9h họp nhóm": "无法识别时间。示例：15:00 发送价目表，明天9点开会",
+  "Nhập câu hỏi hoặc nội dung yêu cầu": "请输入问题或提示内容"
 }

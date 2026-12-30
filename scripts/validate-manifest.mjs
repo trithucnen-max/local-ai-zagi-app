@@ -61,6 +61,22 @@ export function checkManifest(m, dir = root) {
     if (p.description !== undefined && (typeof p.description !== 'string' || p.description.length > 200)) add(`${f}.description`, 'at most 200 characters');
     if (p.sharedUse !== undefined && typeof p.sharedUse !== 'boolean') add(`${f}.sharedUse`, 'true | false');
   });
+  const wfNodes = Array.isArray(c.workflowNodes) ? c.workflowNodes : [];
+  if (wfNodes.length && !perms.includes('workflow:nodes')) add('contributes.workflowNodes', 'needs the "workflow:nodes" permission');
+  const nodeTypes = new Set();
+  wfNodes.forEach((n, i) => {
+    const f = `contributes.workflowNodes[${i}]`;
+    if (!n || typeof n.type !== 'string' || !n.type.trim()) add(`${f}.type`, 'required string');
+    else if (nodeTypes.has(n.type)) add(`${f}.type`, 'duplicate');
+    nodeTypes.add(n && n.type);
+    if (!n || typeof n.label !== 'string' || !n.label.trim()) add(`${f}.label`, 'required string');
+  });
+  const routes = Array.isArray(c.routes) ? c.routes : [];
+  routes.forEach((r, i) => {
+    const f = `contributes.routes[${i}]`;
+    if (!['GET', 'POST', 'PUT', 'PATCH', 'DELETE'].includes(String(r && r.method || ''))) add(`${f}.method`, 'invalid HTTP method');
+    if (!r || typeof r.path !== 'string' || !r.path.startsWith('/')) add(`${f}.path`, 'must start with "/"');
+  });
   return problems;
 }
 

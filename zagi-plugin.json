@@ -1,7 +1,7 @@
 {
   "id": "io.github.trithucnen-max.aitrenmay",
   "name": "Zagi Connect AI",
-  "version": "0.5.3",
+  "version": "0.6.0",
   "apiVersion": 1,
   "minZagiVersion": "4.0.0",
   "description": "Dùng ChatGPT, Claude Code hoặc Google Antigravity bạn đã có làm trợ lý AI cho Zagi: gợi ý trả lời, khung AI, workflow, ứng dụng khác. Không cần API key, mỗi lượt trừ vào hạn mức gói của bạn. Có trang theo dõi từng lượt và log.",
@@ -23,7 +23,8 @@
     "chat:manage",
     "media:read",
     "erp:read",
-    "erp:write"
+    "erp:write",
+    "workflow:nodes"
   ],
   "ui": {
     "entry": "ui/index.html",
@@ -134,6 +135,166 @@
         "description": "Trả lời giả, không gọi AI nào. Dùng để thử workflow và trang theo dõi. Bật trong Cài đặt của ứng dụng.",
         "sharedUse": true
       }
+    ],
+    "workflowNodes": [
+      {
+        "type": "aitrenmay.ask",
+        "label": "Hỏi trợ lý AI cục bộ",
+        "group": "Zagi Connect AI",
+        "description": "Gửi câu hỏi hoặc prompt tới ChatGPT, Claude Code hoặc Google Antigravity đã đăng nhập sẵn (không cần API key).",
+        "configSchema": {
+          "type": "object",
+          "properties": {
+            "provider": {
+              "type": "string",
+              "title": "Kết nối AI",
+              "default": "antigravity",
+              "enum": ["chatgpt", "claude", "antigravity", "gia-lap"]
+            },
+            "model": {
+              "type": "string",
+              "title": "Model (để trống để dùng mặc định)",
+              "default": ""
+            },
+            "prompt": {
+              "type": "string",
+              "title": "Câu hỏi / nội dung yêu cầu",
+              "default": "{{ $trigger.text }}",
+              "x-template": true
+            }
+          }
+        },
+        "outputs": [
+          { "name": "text", "label": "Câu trả lời AI" },
+          { "name": "provider", "label": "Kết nối đã dùng" },
+          { "name": "model", "label": "Model đã trả lời" },
+          { "name": "turnId", "label": "Mã lượt ghi log" }
+        ]
+      },
+      {
+        "type": "aitrenmay.summarizeChat",
+        "label": "Tóm tắt tin nhắn trôi trong hội thoại",
+        "group": "Zagi Connect AI",
+        "description": "Tóm tắt các tin nhắn gần đây của hội thoại đã gắn trợ lý thành ý chính, đầu việc và câu hỏi bỏ ngỏ.",
+        "configSchema": {
+          "type": "object",
+          "properties": {
+            "groupId": {
+              "type": "string",
+              "title": "Mã hội thoại gắn (tuỳ chọn)",
+              "default": "",
+              "x-template": true
+            },
+            "accountId": {
+              "type": "string",
+              "title": "Mã tài khoản (dự phòng khi không nhập groupId)",
+              "default": "{{ $trigger.accountId }}",
+              "x-template": true
+            },
+            "threadId": {
+              "type": "string",
+              "title": "Mã hội thoại / nhóm",
+              "default": "{{ $trigger.threadId }}",
+              "x-template": true
+            },
+            "args": {
+              "type": "string",
+              "title": "Phạm vi (ví dụ: 2h, 40, hôm nay)",
+              "default": "2h"
+            },
+            "postToChat": {
+              "type": "boolean",
+              "title": "Gửi bản tóm tắt thẳng vào hội thoại",
+              "default": false
+            }
+          }
+        },
+        "outputs": [
+          { "name": "text", "label": "Nội dung tóm tắt" },
+          { "name": "formatted", "label": "Bản tóm tắt có tiêu đề" },
+          { "name": "count", "label": "Số tin nhắn đã tóm tắt" }
+        ]
+      },
+      {
+        "type": "aitrenmay.scheduleReminder",
+        "label": "Đặt nhắc hẹn đồng bộ Zalo & ERP",
+        "group": "Zagi Connect AI",
+        "description": "Tạo nhắc hẹn từ câu tiếng Việt tự nhiên (ví dụ: mai 9h họp nhóm) đồng bộ lên Zalo, Lịch và Task ERP.",
+        "configSchema": {
+          "type": "object",
+          "properties": {
+            "groupId": {
+              "type": "string",
+              "title": "Mã hội thoại gắn (tuỳ chọn)",
+              "default": "",
+              "x-template": true
+            },
+            "accountId": {
+              "type": "string",
+              "title": "Mã tài khoản",
+              "default": "{{ $trigger.accountId }}",
+              "x-template": true
+            },
+            "threadId": {
+              "type": "string",
+              "title": "Mã hội thoại / nhóm",
+              "default": "{{ $trigger.threadId }}",
+              "x-template": true
+            },
+            "input": {
+              "type": "string",
+              "title": "Nội dung nhắc hẹn kèm thời gian",
+              "default": "{{ $trigger.text }}",
+              "x-template": true
+            }
+          }
+        },
+        "outputs": [
+          { "name": "id", "label": "Mã nhắc hẹn" },
+          { "name": "title", "label": "Tiêu đề nhắc hẹn" },
+          { "name": "dueAt", "label": "Thời điểm nhắc (Unix ms)" },
+          { "name": "dueText", "label": "Thời điểm nhắc (hiển thị VN)" },
+          { "name": "zaloSynced", "label": "Đã đồng bộ Nhắc hẹn Zalo" },
+          { "name": "taskSynced", "label": "Đã đồng bộ Task ERP" }
+        ]
+      },
+      {
+        "type": "aitrenmay.teachKnowledge",
+        "label": "Dạy kiến thức cho trợ lý AI",
+        "group": "Zagi Connect AI",
+        "description": "Ghi nhớ một kiến thức mới vào bộ nhớ lâu dài của trợ lý để dùng lại cho mọi hội thoại đã gắn.",
+        "configSchema": {
+          "type": "object",
+          "properties": {
+            "assistantId": {
+              "type": "string",
+              "title": "Mã trợ lý",
+              "default": "",
+              "x-template": true
+            },
+            "text": {
+              "type": "string",
+              "title": "Nội dung kiến thức cần ghi nhớ",
+              "default": "{{ $trigger.text }}",
+              "x-template": true
+            }
+          }
+        },
+        "outputs": [
+          { "name": "saved", "label": "Đã lưu thành công" },
+          { "name": "duplicate", "label": "Bị trùng lặp" },
+          { "name": "pending", "label": "Đang chờ duyệt" },
+          { "name": "fact", "label": "Nội dung đã chuẩn hoá" }
+        ]
+      }
+    ],
+    "routes": [
+      { "method": "GET",  "path": "/status",     "scope": "any" },
+      { "method": "GET",  "path": "/assistants", "scope": "ai:use" },
+      { "method": "POST", "path": "/ask",        "scope": "ai:use" },
+      { "method": "POST", "path": "/summarize",  "scope": "chat:read" },
+      { "method": "POST", "path": "/reminders",  "scope": "erp:write" },
+      { "method": "POST", "path": "/knowledge",  "scope": "ai:manage" }
     ]
   }
 }

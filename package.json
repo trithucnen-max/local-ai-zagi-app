@@ -1,6 +1,6 @@
 {
   "name": "local-ai-zagi-app",
-  "version": "0.5.3",
+  "version": "0.6.0",
   "private": true,
   "description": "Zagi app: use the ChatGPT, Claude Code or Google Antigravity plan you already have as the AI assistant for every Zagi AI feature, with a monitoring page and logs.",
   "keywords": [
